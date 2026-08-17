@@ -8,7 +8,7 @@
   "applications": {
     "zotero": {
       "id": "zotero-deepseek@example.com",
-      "update_url": "https://raw.githubusercontent.com/Loooookk/zotero-deepseek/main/update.json",
+      "update_url": "https://raw.githubusercontent.com/Loooookk/zotero-deepseek/master/update.json",
       "strict_min_version": "9.0",
       "strict_max_version": "9.*"
     }
