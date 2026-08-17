@@ -1,0 +1,91 @@
+<?xml version="1.0"?>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <title>DeepSeek 助手 · 设置</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      font: 14px/1.6 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: #f5f6f8; color: #1f2329; padding: 24px 28px;
+    }
+    .wrap { max-width: 520px; margin: 0 auto; }
+    h1 { font-size: 18px; color: #4d6bfe; margin: 0 0 8px; }
+    .hint { font-size: 12px; color: #6b7280; margin: 0 0 18px; }
+    .hint a { color: #4d6bfe; }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: #374151; }
+    .field input, .field select {
+      width: 100%; padding: 8px 10px; font-size: 13px;
+      border: 1px solid #d6dae1; border-radius: 8px; background: #fff;
+    }
+    .field input:focus, .field select:focus { outline: 2px solid #c3d0ff; border-color: #4d6bfe; }
+    .row { display: flex; gap: 12px; }
+    .row .field { flex: 1; }
+    .status {
+      min-height: 20px; font-size: 12px; margin: 6px 0 14px;
+      color: #15803d; white-space: pre-wrap; word-break: break-all;
+    }
+    .status.error { color: #b42318; }
+    .actions { display: flex; gap: 10px; justify-content: flex-end; }
+    button {
+      font: 13px/1.4 inherit; padding: 7px 16px; border-radius: 8px; cursor: pointer;
+      border: 1px solid #d6dae1; background: #fff; color: #374151;
+    }
+    button:hover { background: #f3f4f6; }
+    button.primary { background: #4d6bfe; border-color: #4d6bfe; color: #fff; }
+    button.primary:hover { background: #3b56d4; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Zotero DeepSeek 助手 · 设置</h1>
+    <p class="hint">
+      在 <a id="link-key" href="#">platform.deepseek.com/api_keys</a> 创建 API Key 后粘贴到下方。
+      Key 仅保存在本机 Zotero 配置中。
+    </p>
+    <div class="field">
+      <label for="apiKey">API Key</label>
+      <input id="apiKey" type="password" placeholder="sk-..."/>
+    </div>
+    <div class="field">
+      <label for="baseUrl">API 地址（OpenAI 兼容格式，可换成代理/中转地址）</label>
+      <input id="baseUrl" type="text"/>
+    </div>
+    <div class="field">
+      <label for="model">模型</label>
+      <input id="model" type="text" list="model-list"/>
+      <datalist id="model-list">
+        <option value="deepseek-chat"/>
+        <option value="deepseek-reasoner"/>
+        <option value="deepseek-v3.2"/>
+        <option value="deepseek-r1"/>
+      </datalist>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="temperature">温度（0~2，越低越稳定）</label>
+        <input id="temperature" type="number" step="0.1" min="0" max="2"/>
+      </div>
+      <div class="field">
+        <label for="maxTokens">最大输出 tokens</label>
+        <input id="maxTokens" type="number" step="1" min="256" max="8192"/>
+      </div>
+      <div class="field">
+        <label for="answerLang">回答语言</label>
+        <select id="answerLang">
+          <option value="zh">中文</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+    </div>
+    <div id="status" class="status"></div>
+    <div class="actions">
+      <button id="btn-test">测试连接</button>
+      <button id="btn-cancel">取消</button>
+      <button id="btn-save" class="primary">保存</button>
+    </div>
+  </div>
+</body>
+<script src="chrome://zdsfinal/content/windows/prefs.js"></script>
+</html>

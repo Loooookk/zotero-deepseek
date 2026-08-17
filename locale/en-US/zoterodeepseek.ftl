@@ -1,0 +1,11 @@
+zoterodeepseek-menu-label = DeepSeek 助手
+zoterodeepseek-tools-summary = 总结选中文献
+zoterodeepseek-tools-innovations = 提取创新点
+zoterodeepseek-tools-methods = 提取试验方法
+zoterodeepseek-tools-translate = 翻译选中文本
+zoterodeepseek-tools-prefs = 设置…
+zoterodeepseek-item-summary = 总结这篇文献
+zoterodeepseek-item-innovations = 提取创新点
+zoterodeepseek-item-methods = 提取试验方法
+zoterodeepseek-item-translate = 翻译选中文本
+zoterodeepseek-item-prefs = 设置…

@@ -1,0 +1,16 @@
+{
+  "manifest_version": 2,
+  "name": "Zotero DeepSeek 助手",
+  "version": "0.7.0",
+  "description": "接入 DeepSeek 大模型的 Zotero 9 插件：文献智能总结、论文全文问答、多篇对比、阅读笔记整理、划词翻译与请教。",
+  "author": "DeepSeek Assistant",
+  "homepage_url": "https://platform.deepseek.com",
+  "applications": {
+    "zotero": {
+      "id": "zotero-deepseek@example.com",
+      "update_url": "https://raw.githubusercontent.com/Loooookk/zotero-deepseek/main/update.json",
+      "strict_min_version": "9.0",
+      "strict_max_version": "9.*"
+    }
+  }
+}
