@@ -3,12 +3,12 @@
     "zotero-deepseek@example.com": {
       "updates": [
         {
-          "version": "0.7.0",
-          "update_link": "https://github.com/Loooookk/zotero-deepseek/releases/download/v0.7.0/zotero-deepseek-0.7.0.xpi",
+          "version": "2.4.0",
+          "update_link": "https://github.com/Loooookk/zotero-deepseek/releases/download/v2.4.0/zotero-deepseek-2.4.0.xpi",
           "applications": {
             "zotero": {
               "strict_min_version": "9.0",
-              "strict_max_version": "9.*"
+              "strict_max_version": "11.*"
             }
           }
         }

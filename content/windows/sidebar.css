@@ -1,0 +1,117 @@
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#fff, #232528);
+  --surface: light-dark(#f3f5f8, #191c21);
+  --ink: light-dark(#212935, #f3f5fa);
+  --muted: light-dark(#5a6679, #b5becc);
+  --edge: light-dark(#dae0e9, #454a53);
+  --line: light-dark(#e9ecf1, #383d45);
+  --blue: light-dark(#2555c6, #abc6ff);
+  --tint: light-dark(#edf3ff, #2b3d5d);
+  --accent: light-dark(#285cd3, #315fc8);
+  --error: light-dark(#ab3127, #ffada4);
+  --inset: clamp(14px, 5vw, 24px);
+}
+* { box-sizing: border-box; }
+body {
+  height: 100vh;
+  margin: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  color: var(--ink);
+  background: var(--page);
+  font: 13px/1.5 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  user-select: none;
+}
+header, footer, .tools, .actions, label, #scopes { display: flex; align-items: center; }
+header, .tools, footer { justify-content: space-between; gap: 10px; }
+header, .tools { flex-wrap: wrap; }
+header { padding: 20px var(--inset) 16px; border-bottom: 1px solid var(--line); }
+h1, h2, p { margin: 0; }
+h1 { font-size: 17px; font-weight: 650; }
+h2 { font-size: 13px; font-weight: 600; }
+button {
+  appearance: none;
+  border: 0;
+  border-radius: 7px;
+  color: var(--muted);
+  background: transparent;
+  font: inherit;
+  padding: 6px 10px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+button:hover { background: var(--surface); color: var(--blue); }
+button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+#scopes { background: var(--surface); border-radius: 10px; padding: 3px; gap: 3px; }
+#scopes button { flex: 1; padding: 5px 15px; font-weight: 550; }
+#scopes button[aria-pressed="true"] {
+  background: var(--page);
+  box-shadow: 0 1px 4px rgb(0 0 0 / .12);
+  color: var(--blue);
+}
+main { min-width: 0; padding: 14px var(--inset) 18px; overflow: auto; scrollbar-width: thin; }
+.tools { margin-bottom: 12px; }
+#count { font-size: 12px; margin-left: 6px; color: var(--muted); font-weight: normal; font-variant-numeric: tabular-nums; }
+.actions { gap: 4px; font-size: 12px; }
+#only-chat { background: var(--tint); color: var(--blue); font-weight: 550; }
+#only-chat:hover { filter: brightness(.95); }
+#options { border: 1px solid var(--edge); border-radius: 11px; overflow: hidden; }
+label {
+  gap: 12px;
+  cursor: pointer;
+  padding: 7px 15px;
+  min-height: clamp(39px, 7.7vh, 52px);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+label + label { border-top: 1px solid var(--line); }
+label:hover, label:focus-within { background: var(--surface); }
+label:has(:focus-visible) { outline: 2px solid var(--blue); outline-offset: -3px; }
+label:has(:not(:checked)[type="checkbox"]) { color: var(--muted); }
+label svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+label.chat:has(:checked) { color: var(--blue); font-weight: 600; }
+label.chat:has(:checked) svg { stroke: currentColor; }
+input[type="checkbox"] {
+  flex: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1px solid light-dark(#b0bbcc, #757e8c);
+  background-color: var(--page);
+  margin: 0 0 0 auto;
+  cursor: pointer;
+}
+input[type="checkbox"]:checked {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3.5 8 3 3 6-6' stroke='white' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+@media (forced-colors: active) {
+  input[type="checkbox"] { appearance: auto; }
+}
+footer { border-top: 1px solid var(--line); padding: 14px var(--inset); }
+#status { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+#status.warning { color: var(--error); }
+#done { color: white; background: var(--accent); font-weight: 600; padding: 7px 25px; }
+#done:hover { filter: brightness(1.1); }
+@media (max-width: 326px) {
+  #scopes { width: 100%; }
+  .actions { margin-left: auto; }
+  label { padding-inline: 10px; gap: 8px; }
+  #done { padding-inline: 16px; }
+}
+@media (max-height: 510px) {
+  header, footer, main { padding-block: 10px; }
+  .tools { margin-bottom: 8px; }
+}

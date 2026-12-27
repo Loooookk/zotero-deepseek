@@ -1,202 +1,461 @@
 /*
- * DeepSeek API 客户端（OpenAI 兼容接口）
- *
- * 文档：https://api-docs.deepseek.com/zh-cn/
- * - 基础地址：https://api.deepseek.com（也兼容 /v1 前缀与各类 OpenAI 兼容中转）
- * - deepseek-chat    → 最新版 DeepSeek-V3 系列对话模型（默认，支持 JSON 输出）
- * - deepseek-reasoner → DeepSeek-R1 推理模型（不支持 response_format，输出带思考过程）
- * 新模型发布后可直接在设置里修改模型名。
- *
- * 注意：插件沙箱没有 AbortController，因此用 XMLHttpRequest 的 timeout。
+ * DeepSeek 及 OpenAI 兼容接口。用 XHR 同时支持普通 JSON 和聊天流。
  */
-
 var DeepSeekAPI = (function () {
   const PREFS_BASE = "extensions.zoterodeepseek.";
+  const DEFAULT_URL = "https://api.deepseek.com";
 
-  function getPref(name, def) {
-    let v;
-    try {
-      v = Zotero.Prefs.get(PREFS_BASE + name, true);
-    } catch (e) {
-      v = undefined;
+  class DeepSeekError extends Error {
+    constructor(message, code) {
+      super(message);
+      this.name = "DeepSeekError";
+      this.code = code;
     }
-    return v === undefined || v === null || v === "" ? def : v;
+  }
+
+  function readPref(name, fallback) {
+    const value = Zotero.Prefs.get(PREFS_BASE + name, true);
+    return value == null || value === "" ? fallback : value;
   }
 
   function setPref(name, value) {
     Zotero.Prefs.set(PREFS_BASE + name, value, true);
   }
 
-  class DeepSeekError extends Error {
-    constructor(message, code) {
-      super(message);
-      this.name = "DeepSeekError";
-      this.code = code || "ERROR";
+  // 首次保存设置前直接读取旧版偏好。新配置及当前选择由一次写入共同提交。
+  function settings() {
+    const saved = readPref("profiles", "");
+    if (saved) {
+      const config = JSON.parse(saved);
+      if (!config.profiles?.some(p => p.id === config.active)) {
+        throw new DeepSeekError("模型配置异常，请检查插件设置。", "PROFILE");
+      }
+      return config;
+    }
+    const baseUrl = readPref("baseUrl", DEFAULT_URL).replace(/\/+$/, "");
+    return {
+      active: "default",
+      profiles: [{
+        id: "default",
+        name: /^https:\/\/api\.deepseek\.com(?:\/v1)?$/i.test(baseUrl) ? "DeepSeek" : "默认配置",
+        baseUrl,
+        model: readPref("model", "deepseek-chat"),
+        temperature: readPref("temperature", "0.3"),
+        maxTokens: readPref("maxTokens", 4096),
+        answerLang: readPref("answerLang", "zh"),
+        legacy: true,
+      }],
+    };
+  }
+
+  function findProfile(id) {
+    const config = settings();
+    const profile = config.profiles.find(p => p.id === (id || config.active));
+    if (!profile) {
+      throw new DeepSeekError("该模型配置已删除，请重新选择。", "PROFILE");
+    }
+    return profile;
+  }
+
+  function getPref(name, fallback) {
+    if (["model", "baseUrl", "temperature", "maxTokens", "answerLang"].includes(name)) {
+      return findProfile()[name] ?? fallback;
+    }
+    return readPref(name, fallback);
+  }
+
+  function activeProfileID() {
+    return settings().active;
+  }
+
+  function listProfiles() {
+    return settings().profiles.map(({ id, name, model }) => ({ id, name, model }));
+  }
+
+  function profileInfo(id) {
+    const { name, baseUrl, model, answerLang, maxTokens } = findProfile(id);
+    const actual = modelOptions(model, baseUrl).model;
+    return { baseUrl, model: actual, answerLang, maxTokens, label: name === actual ? name : name + " · " + actual };
+  }
+
+  function profilesForEditing() {
+    return settings().profiles.map(({ encryptedKey, legacy, ...profile }) => ({
+      ...profile,
+      hasKey: legacy ? !!readPref("apiKey", "") : !!encryptedKey,
+    }));
+  }
+
+  function commit(config) {
+    setPref("profiles", JSON.stringify(config));
+    Services.obs.notifyObservers(null, "zds-profiles-changed");
+  }
+
+  function setActiveProfile(id) {
+    const config = settings();
+    if (config.active === id) {
+      return;
+    }
+    if (!config.profiles.some(p => p.id === id)) {
+      throw new DeepSeekError("找不到该模型配置。", "PROFILE");
+    }
+    config.active = id;
+    commit(config);
+  }
+
+  function normalizeURL(input) {
+    const base = input.trim().replace(/\/+$/, "");
+    let url;
+    try {
+      url = new URL(base);
+    } catch (e) {}
+    if (!url || !["https:", "http:"].includes(url.protocol)
+        || url.username || url.password || url.search || url.hash) {
+      throw new DeepSeekError("请输入完整的 HTTP 或 HTTPS 接口地址，不含凭据或查询参数。", "URL");
+    }
+    return base;
+  }
+
+  function isLocal(base) {
+    return ["localhost", "127.0.0.1", "[::1]"].includes(new URL(base).hostname);
+  }
+
+  // 使用 Gecko 的本机凭据加密服务，密文只在当前 Zotero 配置中可解。
+  function keyService() {
+    const scope = typeof Cc === "undefined" ? Zotero.getMainWindow() : globalThis;
+    return scope.Cc["@mozilla.org/security/sdr;1"].getService(scope.Ci.nsISecretDecoderRing);
+  }
+
+  function getKey(profile) {
+    if (profile.legacy) {
+      return readPref("apiKey", "");
+    }
+    if (!profile.encryptedKey) {
+      return "";
+    }
+    try {
+      return decodeURIComponent(keyService().decryptString(profile.encryptedKey));
+    } catch (e) {
+      throw new DeepSeekError("无法读取此配置的 API Key，请在设置中重新填写。", "NO_API_KEY");
     }
   }
 
-  function buildError(status, rawMessage) {
-    const msg = String(rawMessage || "").slice(0, 500);
+  function saveProfiles(drafts, active) {
+    const current = settings();
+    const profiles = drafts.map(draft => {
+      const { id, name, model, temperature, maxTokens, answerLang } = draft;
+      const baseUrl = normalizeURL(draft.baseUrl);
+      const profile = { id, name, baseUrl, model, temperature, maxTokens, answerLang };
+      if (draft.pricing) profile.pricing = DeepSeekUsage.pricing(draft.pricing);
+      const old = current.profiles.find(p => p.id === id);
+      const keep = old && !draft.clearKey && !draft.apiKey && old.baseUrl === baseUrl;
+      if (keep && old.encryptedKey) {
+        profile.encryptedKey = old.encryptedKey;
+      } else {
+        const key = draft.apiKey || (keep && old.legacy ? getKey(old) : "");
+        if (key) {
+          try {
+            profile.encryptedKey = keyService().encryptString(encodeURIComponent(key));
+          } catch (e) {
+            throw new DeepSeekError("本机凭据加密失败，原配置已保留。", "KEY_STORE");
+          }
+        }
+      }
+      return profile;
+    });
+    if (!profiles.some(p => p.id === active) || new Set(profiles.map(p => p.id)).size !== profiles.length) {
+      throw new DeepSeekError("请选择有效的模型配置。", "PROFILE");
+    }
+    commit({ active, profiles });
+    if (readPref("apiKey", "")) {
+      Zotero.Prefs.clear(PREFS_BASE + "apiKey", true);
+    }
+  }
+
+  function modelOptions(
+    model = getPref("model", "deepseek-chat"),
+    baseUrl = getPref("baseUrl", DEFAULT_URL)
+  ) {
+    // 仅对官方接口适配停用的旧模型名，第三方服务按原值发送。
+    if (/^https:\/\/api\.deepseek\.com(?:\/v1)?\/*$/i.test(baseUrl)
+        && (model === "deepseek-chat" || model === "deepseek-reasoner")) {
+      return {
+        model: "deepseek-flash",
+        thinking: { type: model === "deepseek-reasoner" ? "enabled" : "disabled" },
+      };
+    }
+    return { model };
+  }
+
+  function headersFor(baseUrl, key) {
+    if (!key && !isLocal(baseUrl)) {
+      throw new DeepSeekError("请在“工具 → DeepSeek 助手 → 设置”中填写当前模型的 API Key。", "NO_API_KEY");
+    }
+    return key ? { Authorization: "Bearer " + key } : {};
+  }
+
+  function buildError(status, message = "") {
     if (status === 401 || status === 403) {
-      return new DeepSeekError(
-        "API Key 无效或没有权限，请在“工具 → DeepSeek 助手 → 设置”中检查。" +
-          (msg ? "（" + msg + "）" : ""),
-        "AUTH"
-      );
+      return new DeepSeekError("API Key 无效或权限不足，请检查当前模型配置。", "AUTH");
     }
     if (status === 402) {
-      return new DeepSeekError(
-        "账户余额不足，请前往 platform.deepseek.com 充值。",
-        "BALANCE"
-      );
+      return new DeepSeekError("当前接口账户余额不足。", "BALANCE");
     }
     if (status === 429) {
-      return new DeepSeekError(
-        "请求过于频繁或超出速率限制，请稍后重试。" + (msg ? "（" + msg + "）" : ""),
-        "RATE_LIMIT"
-      );
+      return new DeepSeekError("请求过于频繁或超出配额，请稍后重试。", "RATE_LIMIT");
     }
     if (status >= 500) {
-      return new DeepSeekError(
-        "DeepSeek 服务器错误（HTTP " + status + "），请稍后重试。" + (msg ? "（" + msg + "）" : ""),
-        "SERVER"
-      );
+      return new DeepSeekError("模型服务异常（HTTP " + status + "），请稍后重试。", "SERVER");
     }
-    return new DeepSeekError(
-      "API 请求失败（HTTP " + status + "）：" + (msg || "无详细信息"),
-      "HTTP"
-    );
+    return new DeepSeekError("请求失败（HTTP " + status + "） " + message, "HTTP");
   }
 
-  function request(method, url, headers, body, timeoutMs, onProgress) {
-    return new Promise((resolve, reject) => {
-      let xhr;
-      try {
-        xhr = new XMLHttpRequest();
-      } catch (e) {
-        reject(new DeepSeekError("无法创建网络请求对象。", "NETWORK"));
+  function abortError() {
+    const error = new DeepSeekError("已停止生成。", "ABORTED");
+    error.name = "AbortError";
+    return error;
+  }
+
+  // XHR 的 responseText 是累积缓冲区。仅处理完整的 SSE 事件，保留未到齐的行。
+  function chatStream(onDelta, signal, meter) {
+    let offset = 0;
+    let answer = "";
+    let finished = false;
+    let seenData = false;
+    function read(text, end) {
+      const rest = text.slice(offset);
+      const separator = /\r?\n\r?\n/g;
+      let start = 0;
+      let match;
+      while ((match = separator.exec(rest)) !== null) {
+        event(rest.slice(start, match.index));
+        start = separator.lastIndex;
+      }
+      offset += start;
+      if (end && offset < text.length) {
+        event(text.slice(offset));
+      }
+      if (end && seenData && !finished) {
+        throw new DeepSeekError("回答在传输途中中断，请重试。", "INCOMPLETE");
+      }
+      return seenData ? answer : null;
+    }
+    function event(block) {
+      if (signal?.aborted) throw abortError();
+      const data = block.split(/\r?\n/)
+        .filter(line => line.startsWith("data:"))
+        .map(line => line.slice(5).trimStart()).join("\n");
+      if (!data) return;
+      seenData = true;
+      if (data.trim() === "[DONE]") {
+        finished = true;
         return;
       }
-      xhr.open(method, url, true);
-      xhr.timeout = timeoutMs || 300000;
-      for (const [k, v] of Object.entries(headers || {})) {
-        xhr.setRequestHeader(k, v);
+      let chunk;
+      try {
+        chunk = JSON.parse(data);
+      } catch (e) {
+        throw new DeepSeekError("无法解析接口返回的流式数据。", "STREAM");
       }
-      // 响应体到达进度（模型边生成边发送，可反映生成进度）
-      xhr.onprogress = (e) => {
-        try {
-          if (onProgress && e.lengthComputable === false) {
-            onProgress(e.loaded);
-          } else if (onProgress) {
-            onProgress(e.loaded, e.total);
-          }
-        } catch (e2) {}
+      if (chunk.error) {
+        throw new DeepSeekError("模型服务中断了回答，请检查接口配置后重试。", "STREAM");
+      }
+      // 有些服务最后一个 SSE 事件只带 usage，choices 为空。
+      if (chunk.usage) meter.usage = { ...meter.usage, ...chunk.usage };
+      const choice = chunk.choices?.[0];
+      if (choice?.finish_reason) finished = true;
+      const text = choice?.delta?.content ?? choice?.message?.content;
+      if (typeof text === "string" && text) {
+        answer += text;
+        meter.answer = answer;
+        onDelta(text);
+      }
+    }
+    return read;
+  }
+
+  function request(method, url, headers, body, { timeoutMs = 300000, onProgress, onDelta, signal, meter } = {}) {
+    return new Promise((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(abortError());
+        return;
+      }
+      const xhr = new XMLHttpRequest();
+      const stream = onDelta ? chatStream(onDelta, signal, meter) : null;
+      xhr.open(method, url, true);
+      xhr.timeout = timeoutMs;
+      for (const [name, value] of Object.entries(headers)) {
+        xhr.setRequestHeader(name, value);
+      }
+      const cancel = () => {
+        reject(abortError());
+        xhr.abort();
       };
-      xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText });
-      xhr.onerror = () =>
-        reject(
-          new DeepSeekError(
-            "网络错误：无法连接 " + url.replace(/\/chat\/completions|\/models.*$/, "") +
-              "，请检查网络或代理设置。",
-            "NETWORK"
-          )
-        );
-      xhr.ontimeout = () =>
-        reject(
-          new DeepSeekError(
-            "请求超时（超过 " + Math.round((timeoutMs || 300000) / 1000) +
-              " 秒）。可尝试在设置中更换模型或缩短输入文本。",
-            "TIMEOUT"
-          )
-        );
-      xhr.send(body || null);
+      const cleanup = () => signal?.removeEventListener("abort", cancel);
+      xhr.onloadend = cleanup;
+      xhr.onabort = () => reject(abortError());
+      xhr.onerror = () => reject(new DeepSeekError("无法连接模型服务，请检查接口地址和网络。", "NETWORK"));
+      xhr.ontimeout = () => reject(new DeepSeekError("生成超时，请重试或缩短输入。", "TIMEOUT"));
+      xhr.onprogress = e => {
+        if (stream && xhr.status >= 200 && xhr.status < 300) {
+          try {
+            stream(xhr.responseText, false);
+          } catch (error) {
+            reject(error);
+            xhr.abort();
+            return;
+          }
+        }
+        try {
+          onProgress?.(e.loaded, e.lengthComputable ? e.total : undefined);
+        } catch (e) {}
+      };
+      xhr.onload = () => {
+        try {
+          const { status, responseText } = xhr;
+          const ok = status >= 200 && status < 300;
+          if (stream && ok) {
+            const answer = stream(responseText, true);
+            if (answer !== null) {
+              resolve({ answer });
+              return;
+            }
+          }
+          // 某些兼容服务忽略 stream 参数，直接返回完整的 JSON。
+          let data;
+          try {
+            data = JSON.parse(responseText);
+          } catch (e) {}
+          if (!ok || !data || data.error) {
+            const message = String(data?.error?.message || "");
+            const key = headers.Authorization?.slice(7);
+            const detail = key ? message.replaceAll(key, "***") : message;
+            throw buildError(status, detail.slice(0, 300));
+          }
+          resolve({ data });
+        } catch (error) {
+          reject(error);
+        }
+      };
+      signal?.addEventListener("abort", cancel, { once: true });
+      try {
+        xhr.send(body);
+      } catch (error) {
+        cleanup();
+        reject(error);
+      }
     });
   }
 
-  async function chat(opts) {
-    opts = opts || {};
-    const apiKey = getPref("apiKey", "");
-    if (!apiKey) {
-      throw new DeepSeekError(
-        "尚未配置 DeepSeek API Key。请在“工具 → DeepSeek 助手 → 设置”中填写后重试。",
-        "NO_API_KEY"
-      );
+  // 仅从“增强检索”的确认步骤调用，绑定预览时的服务和凭据，不能把聊天密钥转交其他主机。
+  async function retrieve({ profileID, expectedBase, model, method, texts, query, signal }) {
+    const profile = findProfile(profileID);
+    const base = normalizeURL(profile.baseUrl);
+    if (!expectedBase || base !== expectedBase || (!isLocal(base) && !base.startsWith("https://"))) {
+      throw new DeepSeekError("检索服务地址已变更或不安全，请用 HTTPS 或本机地址重新预览。", "PROFILE");
     }
-    const model = opts.model || getPref("model", "deepseek-chat");
-    const baseUrl = (opts.baseUrl || getPref("baseUrl", "https://api.deepseek.com")).replace(/\/+$/, "");
-    const temperature =
-      opts.temperature !== undefined ? opts.temperature : parseFloat(getPref("temperature", "0.3"));
-    const maxTokens = opts.maxTokens || parseInt(getPref("maxTokens", "4096"), 10);
-    const timeoutMs = opts.timeoutMs || 300000;
-    // deepseek-reasoner 不支持 response_format=json_object
-    const jsonMode = !!opts.jsonMode && !/reasoner/i.test(model);
-
-    const payload = {
-      model: model,
-      messages:
-        opts.messages && opts.messages.length
-          ? opts.messages
-          : [
-              { role: "system", content: opts.system || "" },
-              { role: "user", content: opts.user || "" },
-            ],
-      temperature: temperature,
-      max_tokens: maxTokens,
-      stream: false,
-    };
-    if (jsonMode) {
-      payload.response_format = { type: "json_object" };
+    if (!["embeddings", "rerank"].includes(method) || !model?.trim() || !texts?.length) {
+      throw new DeepSeekError("检索服务参数不完整。", "PROFILE");
     }
-
-    const { status, text } = await request(
-      "POST",
-      baseUrl + "/chat/completions",
-      {
-        "Content-Type": "application/json",
-        Authorization: "Bearer " + apiKey,
-      },
-      JSON.stringify(payload),
-      timeoutMs,
-      opts.onProgress
-    );
-
-    let data = null;
+    const payload = method === "embeddings" ? { model, input: texts } :
+      { model, query, documents: texts, top_n: texts.length, return_documents: false };
+    const { data } = await request("POST", base + "/" + method,
+      { "Content-Type": "application/json", ...headersFor(base, getKey(profile)) },
+      JSON.stringify(payload), { signal, timeoutMs: 120000 });
     try {
-      data = JSON.parse(text);
-    } catch (e) {}
-    if (status < 200 || status >= 300 || !data) {
-      throw buildError(status, (data && data.error && data.error.message) || text);
-    }
-    const content =
-      data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-    if (!content) {
-      throw new DeepSeekError("DeepSeek 返回了空内容，请重试或更换模型。", "EMPTY");
-    }
-    return content;
+      const input = data.usage?.total_tokens ?? data.usage?.prompt_tokens;
+      const meter = DeepSeekUsage.measure({
+        profile: { ...profile, pricing: profile.model === model ? profile.pricing : null },
+        payload: { model, messages: [{ content: (method === "rerank" ? [query, ...texts] : texts).join("\n") }] },
+        usage: Number.isSafeInteger(input) ? { prompt_tokens: input, completion_tokens: 0 } : null,
+        answer: "", taskMode: method,
+      });
+      DeepSeekUsage.record(meter);
+    } catch { Zotero.debug?.("[zoterodeepseek] 未能保存检索用量"); }
+    return data;
   }
 
-  // 供设置窗口“测试连接”使用（可传表单里尚未保存的值）
-  async function listModels(apiKey, baseUrl) {
-    const key = apiKey || getPref("apiKey", "");
-    if (!key) {
-      throw new DeepSeekError("尚未配置 API Key。", "NO_API_KEY");
+  async function chat(opts = {}) {
+    if (opts.signal?.aborted) throw abortError();
+    const profile = findProfile(opts.profileID);
+    if (opts.expectedBase && opts.expectedBase !== profile.baseUrl) {
+      throw new DeepSeekError("本次请求的接口地址已更改，请检查模型设置后重试。", "PROFILE");
     }
-    const base = (baseUrl || getPref("baseUrl", "https://api.deepseek.com")).replace(/\/+$/, "");
-    const { status, text } = await request(
-      "GET",
-      base + "/models",
-      { Authorization: "Bearer " + key },
-      null,
-      30000
-    );
-    let data = null;
+    const baseUrl = normalizeURL(opts.baseUrl || profile.baseUrl);
+    const key = baseUrl === profile.baseUrl ? getKey(profile) : "";
+    const payload = {
+      ...modelOptions(opts.model || profile.model, baseUrl),
+      messages: opts.messages?.length ? opts.messages : [
+        { role: "system", content: opts.system || "" },
+        { role: "user", content: opts.user || "" },
+      ],
+      stream: !!opts.onDelta,
+    };
+    const limit = opts.maxTokens || profile.maxTokens;
+    const isClaude = /^https:\/\/api\.anthropic\.com\/v1$/i.test(baseUrl);
+    if (/^https:\/\/api\.openai\.com\/v1$/i.test(baseUrl)) {
+      payload.max_completion_tokens = limit;
+    } else {
+      payload.max_tokens = limit;
+      if (!isClaude) payload.temperature = opts.temperature ?? Number(profile.temperature);
+    }
+    // Claude 的兼容接口拒绝 json_object，由提示词指定格式并在本地解析。
+    if (opts.jsonMode && !isClaude && !/reasoner/i.test(payload.model)) {
+      payload.response_format = { type: "json_object" };
+    }
+    if (payload.stream && /^https:\/\/api\.(?:openai\.com\/v1|deepseek\.com(?:\/v1)?)$/i.test(baseUrl)) {
+      payload.stream_options = { include_usage: true };
+    }
+    const meter = { profile, payload, taskMode: opts.taskMode, partial: true };
     try {
-      data = JSON.parse(text);
-    } catch (e) {}
-    if (status < 200 || status >= 300 || !data) {
-      throw buildError(status, (data && data.error && data.error.message) || text);
+      const { data, answer } = await request(
+        "POST",
+        baseUrl + "/chat/completions",
+        { "Content-Type": "application/json", ...headersFor(baseUrl, key) },
+        JSON.stringify(payload),
+        { ...opts, meter }
+      );
+      meter.usage ??= data?.usage;
+      meter.answer = answer ?? data?.choices?.[0]?.message?.content;
+      if (!meter.answer) {
+        throw new DeepSeekError("模型返回了空内容，请重试或更换模型。", "EMPTY");
+      }
+      meter.partial = false;
+      if (data) opts.onDelta?.(meter.answer);
+      return meter.answer;
+    } finally {
+      // 统计或视图回调失败不能覆盖原始模型结果，也不能引发重复请求。
+      if (meter.answer || meter.usage) {
+        let usage;
+        try {
+          usage = DeepSeekUsage.measure(meter);
+          DeepSeekUsage.record(usage);
+        } catch {
+          Zotero.debug?.("[zotero-deepseek] 未能保存本次用量");
+        }
+        try {
+          if (usage) opts.onUsage?.(usage);
+        } catch {
+          Zotero.debug?.("[zotero-deepseek] 未能显示本次用量");
+        }
+      }
     }
-    return (data && data.data) || [];
+  }
+
+  // 测试新地址时绝不复用其他接口的凭据。
+  async function listModels(apiKey, baseUrl, profileID = activeProfileID(), signal) {
+    const profile = settings().profiles.find(p => p.id === profileID);
+    const base = normalizeURL(baseUrl || profile?.baseUrl || DEFAULT_URL);
+    const key = apiKey || (profile?.baseUrl === base ? getKey(profile) : "");
+    const headers = headersFor(base, key);
+    if (/^https:\/\/api\.anthropic\.com\/v1$/i.test(base)) {
+      headers["anthropic-version"] = "2026-10-21";
+    }
+    const { data } = await request("GET", base + "/models", headers, null,
+      { timeoutMs: 30000, signal });
+    if (!Array.isArray(data.data)) {
+      throw new DeepSeekError("接口未返回模型列表，请确认支持 /models。", "MODELS");
+    }
+    return data.data;
   }
 
   // 从模型输出中稳健地解析 JSON（容忍 markdown 代码块等杂质）
@@ -229,6 +488,16 @@ var DeepSeekAPI = (function () {
 
   return {
     chat,
+    retrieve,
+    listProfiles,
+    profileInfo,
+    activeProfileID,
+    setActiveProfile,
+    profilesForEditing,
+    saveProfiles,
+    normalizeURL,
+    isLocal,
+    modelOptions,
     listModels,
     parseJSON,
     isNoKeyError,

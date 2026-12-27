@@ -1,0 +1,79 @@
+#pj-discover {
+  width: calc(100% - 6px); margin: 6px 3px 0; padding: 5px;
+  color: var(--blue); font-weight: 600; font-size: 12px; background: var(--tint);
+}
+#pj-discover:hover { outline: 1px solid var(--blue); }
+#discovery {
+  width: min(920px, 95vw); height: min(780px, 94vh); padding: 0; margin: auto;
+  border: 1px solid var(--edge); border-radius: 15px; background: var(--page); color: var(--ink);
+  box-shadow: 0 20px 70px #0003; font: inherit; overflow: auto; overscroll-behavior: contain;
+}
+#discovery[open] { display: flex; flex-direction: column; }
+#discovery::backdrop { background: rgba(17, 30, 55, .3); }
+#discovery :is(h2,h3) { color: var(--ink); font-weight: 650; font-size: 16px; }
+#discovery .ds-line { display: flex; gap: 8px; align-items: center; min-width: 0; }
+#discovery :is(header,footer,.ds-form,.ds-progress,#ds-actions) { padding: 10px 20px; flex: none; }
+#discovery header { border-bottom: 1px solid var(--rule); }
+#ds-title { white-space: nowrap; margin-right: 8px; }
+#ds-scope { max-width: 48%; color: var(--blue); background-color: var(--tint); padding-left: 11px; }
+#ds-filters { color: var(--muted); font-size: 12px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+#ds-close { font-size: 21px; padding: 0 6px; margin-left: auto; }
+#discovery .ds-form { background: var(--bar); padding-block: 15px 10px; border-bottom: 1px solid var(--rule); }
+#discovery input:not([type=checkbox],[type=radio]), #discovery textarea {
+  font: inherit; min-width: 0; color: var(--ink); background: var(--page);
+  border: 1px solid var(--edge); border-radius: 8px; padding: 7px 10px; flex: 1;
+}
+#discovery :is(input,textarea,button,select,summary):focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+#discovery textarea { resize: vertical; min-height: 54px; max-height: 140px; }
+#discovery .ds-form .ds-line + .ds-line { margin-top: 8px; }
+#discovery button { white-space: nowrap; }
+#discovery .ds-form button { width: 125px; }
+#discovery :is(#ds-expand,#ds-screen,#ds-core,#ds-use) { color: var(--blue); font-weight: 600; background: var(--tint); }
+#discovery :is(#ds-expand,#ds-screen,#ds-core,#ds-use):hover:enabled { outline: 1px solid var(--blue); }
+#discovery .ds-primary { background: var(--accent); color: white; font-weight: 600; padding: 9px 15px; }
+#discovery .ds-primary:hover:enabled { filter: brightness(1.1); }
+#discovery #ds-service { color: var(--muted); font-size: 12px; margin-top: 8px; overflow-wrap: anywhere; }
+#discovery .ds-progress { padding-block: 0; justify-content: space-between; }
+#ds-status { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+#ds-status:not(:empty) { margin: 9px 0; }
+#ds-stop, #ds-status.error { color: var(--red); }
+#discovery #ds-actions { border-bottom: 1px solid var(--edge); flex-wrap: wrap; padding-block: 0 8px; gap: 5px; }
+#ds-actions :is(button,select) { font-size: 12px; }
+#ds-actions label { white-space: nowrap; display: flex; align-items: center; font-size: 12px; gap: 4px; color: var(--muted); cursor: pointer; }
+#discovery input:is([type=checkbox],[type=radio]) { margin: 0; cursor: pointer; accent-color: var(--accent); }
+#ds-level, #ds-project { border: 1px solid var(--edge); background-color: var(--bar); }
+.ds-space { flex: 1; }
+#ds-rows, #ds-preview { flex: 1; min-height: 145px; overflow: auto; padding-inline: 20px; overflow-wrap: anywhere; }
+#ds-rows .ds-empty { max-width: 500px; text-align: center; margin: 0 auto; color: var(--muted); padding: min(9vh, 80px) 0 25px; }
+#ds-rows .ds-empty h3 { margin-bottom: 10px; }
+#ds-rows .ds-empty p { margin: 6px 0; font-size: 13px; }
+#ds-preview { padding-block: 20px; }
+#ds-preview p { margin-block: 10px; }
+#ds-notice, #ds-list { font-size: 13px; color: var(--muted); }
+#ds-list { overflow: auto; max-height: 115px; }
+#discovery summary { color: var(--blue); cursor: pointer; width: fit-content; }
+#ds-preview .ds-line { justify-content: flex-end; padding-top: 16px; }
+#discovery .ds-pages { position: sticky; top: 0; z-index: 1; justify-content: center; background: var(--page); color: var(--muted); font-size: 12px; }
+.ds-row { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 11px; align-items: start; padding: 13px 8px; border-bottom: 1px solid var(--rule); }
+#discovery .ds-row input[type=checkbox] { margin-top: 4px; }
+#discovery .ds-row .ds-paper { white-space: normal; text-align: left; font-weight: 650; color: var(--ink); font-size: 14px; padding: 0; }
+#discovery .ds-row .ds-paper:hover { color: var(--blue); }
+.ds-row:has(input:checked) { background: color-mix(in srgb, var(--tint), transparent 45%); }
+.ds-meta, .ds-row details { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.ds-reason { font-size: 13px; margin-top: 4px; }
+.ds-badge { padding: 3px 8px; border-radius: 6px; background: var(--bar); color: var(--muted); font-size: 12px; font-weight: 600; }
+.ds-row[data-level=core] .ds-badge { background: color-mix(in srgb, var(--green) 12%, var(--page)); color: var(--green); }
+.ds-row[data-level=possible] .ds-badge { background: var(--tint); color: var(--blue); }
+#discovery footer { border-top: 1px solid var(--edge); }
+#discovery footer .ds-line { flex-wrap: wrap; }
+#ds-total { color: var(--blue); font-size: 13px; font-weight: 600; }
+#discovery #ds-name { max-width: 225px; min-width: 112px; font-size: 13px; }
+#ds-project { max-width: 205px; }
+@media (max-width: 760px) {
+  #discovery :is(header,footer,.ds-form,.ds-progress,#ds-actions,#ds-rows,#ds-preview) { padding-inline: 12px; }
+  #discovery .ds-space { display: none; }
+  #discovery #ds-name { max-width: none; }
+  #discovery .ds-form button { width: 104px; }
+  #ds-actions label { padding-inline: 3px; }
+  #ds-project { max-width: 130px; }
+}

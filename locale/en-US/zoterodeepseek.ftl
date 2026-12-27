@@ -1,4 +1,11 @@
 zoterodeepseek-menu-label = DeepSeek 助手
+zoterodeepseek-chat-header =
+    .label = DeepSeek Paper Chat
+zoterodeepseek-chat-nav =
+    .tooltiptext = DeepSeek Paper Chat
+zoterodeepseek-sidebar-settings =
+    .tooltiptext = Customize Sidebar
+    .aria-label = Customize Sidebar
 zoterodeepseek-tools-summary = 总结选中文献
 zoterodeepseek-tools-innovations = 提取创新点
 zoterodeepseek-tools-methods = 提取试验方法

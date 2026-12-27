@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 打包为可安装的 .xpi 文件（Zotero 9）
+# 打包为可安装的 Zotero .xpi 文件
 # 用法: bash scripts/package.sh
 set -e
 cd "$(dirname "$0")/.."

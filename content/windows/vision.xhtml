@@ -1,0 +1,89 @@
+<?xml version="1.0"?>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">
+<head>
+  <title>图表问答 · DeepSeek 助手</title>
+  <meta name="color-scheme" content="light dark"/>
+  <link rel="stylesheet" href="chrome://zdsfinal/content/markdown.css"/>
+  <link rel="stylesheet" href="chrome://zdsfinal/content/windows/vision.css"/>
+</head>
+<body>
+  <header>
+    <h1><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12V4H3V20H12M3 16l6-6 4 4 4-5 4 3M18 14l1.2 2.8L22 18l-2.8 1.2L18 22l-1.2-2.8L14 18l2.8-1.2Z"/></svg>图表问答</h1>
+    <select id="document" aria-label="切换已打开的 PDF"></select>
+    <button id="history" title="查看、恢复或删除已保存的图表问答">图表记录</button>
+    <button id="refresh" title="刷新 PDF 列表并跳到阅读器当前页">同步阅读器</button>
+  </header>
+  <main>
+    <section id="viewer" aria-label="本机 PDF 预览">
+      <nav>
+        <button id="prev" aria-label="上一页">‹</button>
+        <input id="page" type="number" min="1" value="1" aria-label="PDF 页码"/>
+        <span id="pages"></span>
+        <button id="next" aria-label="下一页">›</button>
+        <span class="spacer"></span>
+        <button id="zoom-out" aria-label="缩小">−</button>
+        <button id="zoom" title="恢复适应宽度">100%</button>
+        <button id="zoom-in" aria-label="放大">＋</button>
+        <button id="whole">添加整页</button>
+      </nav>
+      <div id="paper" tabindex="0">
+        <div id="sheet" hidden="hidden">
+          <canvas id="canvas" aria-label="在页面上拖动框选，松开后加入右侧发送预览"></canvas>
+          <div id="box" hidden="hidden"></div>
+        </div>
+      </div>
+      <p id="tip">在页面上拖动框选。切换 PDF 后可以继续添加选区。</p>
+    </section>
+    <section id="chat" aria-label="预览图像并提问">
+      <div id="preview">
+        <div class="row"><h2>发送预览 <span id="count">0 / 4</span></h2><button id="clear">移除全部</button></div>
+        <div id="empty">
+          <h3>拖动框选第一张图</h3>
+          <p>可以对比不同论文的图表。下拉菜单中可切换已打开的 PDF。</p>
+          <p>添加图像后，可核对图号并勾选相关原文。未勾选的文字不会额外发送。</p>
+        </div>
+        <div id="clips"></div>
+      </div>
+      <div id="reading" tabindex="0">
+        <p id="placeholder">回答中的选区和原文标记可跳回对应 PDF 页。</p>
+        <div class="row" id="tools" hidden="hidden"><span id="meta"></span><button id="copy">复制回答</button></div>
+        <div id="answer" class="zds-md"></div>
+        <div id="references"></div>
+      </div>
+      <footer>
+        <p id="status" role="status" aria-live="polite"></p>
+        <div id="compose">
+          <textarea id="question" rows="3" maxlength="6000" aria-label="输入图表问题" placeholder="图中哪些观测支持作者的解释？有哪些证据局限？"></textarea>
+          <div class="row">
+            <select id="model" aria-label="选择支持图片输入的模型"></select>
+            <button id="settings">模型设置</button>
+            <span class="spacer"></span>
+            <button id="send">发送选区并提问</button>
+            <button id="stop" hidden="hidden">停止</button>
+          </div>
+        </div>
+        <p id="privacy"></p>
+      </footer>
+    </section>
+  </main>
+  <dialog id="vision-history" aria-labelledby="vh-title">
+    <div class="row"><h2 id="vh-title">图表记录</h2><span class="spacer"></span><button id="vh-close">关闭</button></div>
+    <div id="vh-columns">
+      <div id="vh-list" aria-label="选择已保存的任务"></div>
+      <section id="vh-view" hidden="hidden">
+        <h3 id="vh-question"></h3><p id="vh-model"></p>
+        <article id="vh-answer" class="zds-md"></article>
+        <div id="vh-refs"></div>
+        <div class="row"><button id="vh-resume">恢复选区与问题</button><button id="vh-copy">复制</button>
+          <span class="spacer"></span><button id="vh-delete">删除记录</button></div>
+      </section>
+    </div>
+    <p id="vh-status" role="status"></p>
+  </dialog>
+  <dialog id="enlarge">
+    <div class="row"><h2 id="caption"></h2><button id="close">关闭</button></div>
+    <img alt="选区原图" id="picture"/>
+  </dialog>
+  <script src="chrome://zdsfinal/content/windows/vision.js"></script>
+</body>
+</html>

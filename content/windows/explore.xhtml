@@ -1,0 +1,68 @@
+<?xml version="1.0"?>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">
+<head>
+  <title>文献探索 · DeepSeek 助手</title>
+  <meta name="color-scheme" content="light dark"/>
+  <link rel="stylesheet" href="chrome://zdsfinal/content/windows/library.css"/>
+  <link rel="stylesheet" href="chrome://zdsfinal/content/windows/explore.css"/>
+</head>
+<body>
+  <header id="top">
+    <h1><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="7" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="15" cy="18" r="4"/><path d="M9 6.5 15 5.5M8 9.5l4.5 5.5M17.5 8l-1.7 6"/></svg>文献探索</h1>
+    <nav id="tabs">
+      <button id="graph">关系图谱</button>
+      <button id="similar">相似推荐</button>
+      <button id="timeline">时间线</button>
+      <button id="manage">文库管理</button>
+      <button id="duplicates">疑似重复</button>
+    </nav>
+    <span id="scope-name"></span>
+  </header>
+  <main>
+    <aside id="papers">
+      <input id="filter" type="search" placeholder="题名、作者、标签或年份" aria-label="筛选文献"/>
+      <div class="row">
+        <span id="total"></span>
+        <button id="select" hidden="hidden">勾选本页</button>
+        <button id="none" hidden="hidden">取消选择</button>
+      </div>
+      <div id="list"></div>
+      <div id="pager" class="row">
+        <button id="prev">‹ 上页</button><span id="page"></span><button id="next">下页 ›</button>
+      </div>
+    </aside>
+    <section id="explore-panel">
+      <section id="reading">
+        <div id="header" class="row"></div>
+        <div id="results"></div>
+      </section>
+      <section id="editor" hidden="hidden">
+        <div id="settings">
+          <div class="row">
+            <select id="op" aria-label="选择管理任务">
+              <option value="tags">智能标签</option>
+              <option value="collection">加入分类</option>
+              <option value="status">阅读状态</option>
+              <option value="notes">结构化笔记</option>
+            </select>
+            <select id="engine" aria-label="选择处理方式"><option value="">本机整理</option></select>
+            <select id="stage" hidden="hidden" aria-label="选择阅读状态"></select>
+            <select id="category" hidden="hidden" aria-label="选择目标分类"></select>
+            <input id="new-name" hidden="hidden" placeholder="输入新分类名称" maxlength="100" aria-label="新分类名称"/>
+            <button class="primary" id="preview">生成预览</button>
+          </div>
+          <p id="hint"></p>
+        </div>
+        <div id="plans"></div>
+        <div id="approval" hidden="hidden">
+          <p id="approval-text"></p>
+          <button id="back">取消</button>
+          <button id="commit" class="primary">确认写入</button>
+        </div>
+      </section>
+    </section>
+  </main>
+  <footer><span id="status" role="status" aria-live="polite"></span><button id="stop" hidden="hidden">停止</button></footer>
+  <script src="chrome://zdsfinal/content/windows/explore.js"></script>
+</body>
+</html>

@@ -1,7 +1,6 @@
 /*
  * 文献信息提取：元数据 + PDF 全文
  *
- * Zotero 9 的 Fulltext 模块不再提供读回全文的 API，
  * 全文读取顺序：
  *   1. Zotero 索引时留下的 .zotero-ft-cache 缓存文件（快）
  *   2. 本插件自建的提取缓存（数据目录/zotero-deepseek-cache，键含附件修改时间）
@@ -15,7 +14,7 @@ var DeepSeekExtract = (function () {
   const MAX_CHARS = { summary: 12000, innovations: 20000, methods: 20000, qa: 80000, default: 20000 };
 
   function getCacheDir() {
-    return PathUtils.join(Zotero.DataDirectory, "zotero-deepseek-cache");
+    return PathUtils.join(Zotero.DataDirectory.dir, "zotero-deepseek-cache");
   }
 
   // attachmentModificationTime 是异步属性（返回 Promise），需要 await
@@ -69,7 +68,16 @@ var DeepSeekExtract = (function () {
     );
   }
 
-  async function buildItemPayload(item, mode, timeoutMs) {
+  // 阅读器传入 PDF 附件，元数据和笔记归属父条目，全文仍取当前 PDF。
+  function paperItem(item) {
+    if (item.isAttachment() && item.parentItemID) {
+      return Zotero.Items.get(item.parentItemID) || item;
+    }
+    return item;
+  }
+
+  async function buildItemPayload(source, mode, timeoutMs) {
+    const item = paperItem(source);
     const meta = {
       title: item.getField("title") || "",
       creators: formatCreators(item.getCreators()),
@@ -95,7 +103,7 @@ var DeepSeekExtract = (function () {
       }
     } catch (e) {}
     // mode === "meta" 时跳过全文提取（如多篇对比：只需元数据与摘要，保证批量速度）
-    const fulltext = mode === "meta" ? "" : await getFulltext(item, mode, timeoutMs);
+    const fulltext = mode === "meta" ? "" : await getFulltext(source, mode, timeoutMs);
     return { meta, fulltext };
   }
 
@@ -118,45 +126,26 @@ var DeepSeekExtract = (function () {
     return MAX_CHARS[mode] || MAX_CHARS.default;
   }
 
-  async function getFulltext(item, mode, timeoutMs) {
+  async function getFulltext(item, mode, timeoutMs, cacheOnly = false) {
     const maxChars = maxCharsFor(mode);
     // 问答模式用纯头部截断（保持连续性），其余模式用头尾截断
     const cut = (text) => (mode === "qa" ? truncateHead(text, maxChars) : truncate(text, maxChars));
-    const candidates = [];
-    try {
-      for (const attID of item.getAttachments()) {
-        let att;
-        try {
-          att = Zotero.Items.get(attID);
-        } catch (e) {
-          continue;
-        }
-        if (att && isPDFAttachment(att)) {
-          candidates.push(att);
-        }
-      }
-    } catch (e) {}
+    const attachments = item.isAttachment()
+      ? [item]
+      : await Zotero.Items.getAsync(item.getAttachments());
 
-    if (!candidates.length) {
-      return "";
-    }
-    // 优先使用直接挂在条目下的 PDF 附件
-    candidates.sort((a, b) => {
-      const pa = a.parentItemID === item.id ? 1 : 0;
-      const pb = b.parentItemID === item.id ? 1 : 0;
-      return pb - pa;
-    });
-
-    for (const att of candidates) {
-      // 1) 读取 Zotero 全文索引缓存（快）
+    for (const att of attachments.filter(isPDFAttachment)) {
+      // 手动识别的扫描页经附件和版本核验后优先使用。
       try {
-        const path = await att.getFilePathAsync();
-        if (path) {
-          const cachePath = PathUtils.join(PathUtils.parent(path), ".zotero-ft-cache");
-          const cached = await IOUtils.readUTF8(cachePath);
-          if (cached && cached.length > 300) {
-            return cut(cached);
-          }
+        const row = await Zotero.DeepSeek?.ocr?.cached(att, await att.attachmentModificationTime);
+        if (row) return cut(row.blocks.map(b => b.text).join("\n"));
+      } catch {}
+      // 1) 链接文件的索引缓存也在 Zotero 存储目录中，不能从 PDF 的路径推断。
+      try {
+        const cachePath = Zotero.FullText.getItemCacheFile(att).path;
+        const cached = await IOUtils.readUTF8(cachePath);
+        if (cached && cached.length > 300) {
+          return cut(cached);
         }
       } catch (e) {}
 
@@ -169,6 +158,7 @@ var DeepSeekExtract = (function () {
       } catch (e) {}
 
       // 3) 现场提取 PDF 文本（首次几十秒，结果写自建缓存）
+      if (cacheOnly) continue;
       const extractPromise = (async () => {
         const result = await Zotero.PDFWorker.getFullText(att.id, null);
         if (result && result.text && result.text.length > 300) {
@@ -183,25 +173,30 @@ var DeepSeekExtract = (function () {
         return "";
       })();
 
-      if (timeoutMs && timeoutMs > 0) {
-        // 超时降级：放弃等待全文（提取仍在后台进行并写缓存，下次秒开）
-        const result = await Promise.race([
-          extractPromise,
-          Zotero.Promise.delay(timeoutMs).then(() => ""),
-        ]);
-        if (result) {
-          return result;
-        }
-        Zotero.debug("[zotero-deepseek] 全文提取超时（" + timeoutMs + "ms），降级为摘要分析");
-        return "";
-      }
+      let timer;
       try {
-        const result = await extractPromise;
+        const result = timeoutMs > 0
+          ? await Promise.race([
+              extractPromise,
+              new Promise((resolve) => {
+                timer = setTimeout(() => resolve(null), timeoutMs);
+              }),
+            ])
+          : await extractPromise;
+        if (result === null) {
+          // 超时后让提取继续在后台写缓存。
+          Zotero.debug("[zotero-deepseek] 全文提取超时（" + timeoutMs + "ms），降级为摘要分析");
+          return "";
+        }
         if (result) {
           return result;
         }
       } catch (e) {
         Zotero.debug("[zotero-deepseek] PDFWorker.getFullText failed: " + e);
+      } finally {
+        if (timer !== undefined) {
+          clearTimeout(timer);
+        }
       }
     }
     return "";
@@ -302,6 +297,8 @@ var DeepSeekExtract = (function () {
   }
 
   return {
+    paperItem,
+    maxCharsFor,
     buildItemPayload,
     getFulltext,
     truncate,

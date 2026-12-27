@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">
+<head>
+  <title>DeepSeek 助手 · 自定义侧边栏</title>
+  <link rel="stylesheet" href="chrome://zdsfinal/content/windows/sidebar.css"/>
+</head>
+<body>
+  <header>
+    <h1>自定义侧边栏</h1>
+    <div id="scopes" role="group" aria-label="设置范围">
+      <button id="scope-reader" aria-controls="options">阅读器</button>
+      <button id="scope-library" aria-controls="options">文献库</button>
+    </div>
+  </header>
+  <main>
+    <div class="tools">
+      <h2 id="label">显示栏目 <span id="count"></span></h2>
+      <div class="actions">
+        <button id="only-chat">只看 DeepSeek</button>
+        <button id="reset">恢复默认</button>
+      </div>
+    </div>
+    <div id="options" role="group" aria-labelledby="label"></div>
+  </main>
+  <footer>
+    <p id="status" role="status" aria-live="polite"></p>
+    <button id="done">完成</button>
+  </footer>
+  <script src="chrome://zdsfinal/content/windows/sidebar.js"></script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+<?xml version="1.0"?>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">
+<head>
+  <title>扫描件文字识别 · DeepSeek 助手</title>
+  <meta name="color-scheme" content="light dark"/>
+  <link rel="stylesheet" href="chrome://zdsfinal/content/windows/ocr.css"/>
+</head>
+<body>
+  <header>
+    <h1><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M7 9V7h10v2m-5-1v9m-2 0h4"/></svg>扫描件文字识别</h1>
+    <span>macOS Vision · 本机处理</span>
+  </header>
+  <main>
+    <h2 id="name"></h2>
+    <p id="status" role="status">正在检查本机附件…</p>
+    <progress id="progress" hidden="hidden"></progress>
+    <section>
+      <nav id="tools" hidden="hidden">
+        <button id="prev" aria-label="上一页">‹</button>
+        <label>第 <input id="page" type="number" aria-label="PDF 页码" min="1" value="1"/> 页</label>
+        <button id="next" aria-label="下一页">›</button>
+        <span id="total"></span>
+        <button id="jump">打开原页 ↗</button>
+        <button id="copy">复制本页</button>
+      </nav>
+      <div id="blank">
+        <strong>为扫描 PDF 建立文字索引</strong>
+        <p>按 PDF 原始页码识别中英文，可用于单篇提问、<br/>文献库检索和证据矩阵。</p>
+      </div>
+      <div id="text" tabindex="0" hidden="hidden"></div>
+    </section>
+    <p class="help">识别结果保存在本机，替代此附件的插件文字索引。原 PDF 不变。<br/>本次识别不调用模型接口。公式、数值和双栏排版请核对原页。</p>
+  </main>
+  <footer>
+    <button id="remove" hidden="hidden">清除识别结果</button>
+    <button id="start" class="primary" disabled="disabled">开始识别</button>
+    <button id="stop" hidden="hidden">停止识别</button>
+    <button id="ask" class="primary" hidden="hidden">论文问答 ↗</button>
+  </footer>
+  <script src="chrome://zdsfinal/content/windows/ocr.js"></script>
+</body>
+</html>

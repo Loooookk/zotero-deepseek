@@ -1,0 +1,87 @@
+/* 项目目录与弹窗共用问答窗口的主题色。面板宽度、窄屏覆盖由主布局控制。 */
+#projects { display: flex; flex-direction: column; min-height: 0; min-width: 0; font-size: 13px; }
+.pj-head, .pj-row, .pj-progress, .pj-actions, .pj-dialog footer, .pj-dialog label {
+  display: flex; align-items: center; min-width: 0; gap: 4px;
+}
+.pj-head { padding: 14px 11px 11px 18px; }
+.pj-head h2 { flex: 1; font-size: 16px; font-weight: 650; }
+.pj-head button, .pj-row button { padding: 6px; }
+#pj-close, #pj-new { padding: 5px; }
+#pj-close svg, #pj-new svg { width: 18px; height: 18px; }
+#pj-new { background: var(--tint); color: var(--blue); }
+.pj-tree { flex: 1; min-height: 0; padding: 0 10px 14px; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+.pj-empty { text-align: center; padding: clamp(22px, 10vh, 88px) 12px 20px; }
+.pj-art {
+  width: 72px; height: 72px; background: var(--tint); color: var(--blue); border-radius: 50%;
+  position: relative; margin: 0 auto 18px;
+}
+.pj-art svg { position: absolute; stroke-width: 1.35; }
+.pj-art .pj-folder-icon { width: 42px; height: 42px; left: 14px; top: 20px; fill: var(--page); }
+.pj-art .pj-review-icon { width: 31px; height: 31px; left: 28px; top: 10px; transform: rotate(12deg); opacity: .7; }
+.pj-empty h3 { font-size: 14px; font-weight: 600; }
+.pj-empty p { color: var(--muted); font-size: 13px; line-height: 1.7; margin: 8px auto 17px; max-width: 192px; }
+#pj-new-empty, #pj-use, #pj-start, #pj-confirm { background-color: var(--accent); color: white; }
+#pj-new-empty { padding-inline: 14px; }
+#pj-new-empty:hover, #pj-use:hover, #pj-start:hover, #pj-confirm:hover { filter: brightness(1.08); }
+.pj-search, #pj-name {
+  background: var(--page); color: var(--ink); font: inherit; min-width: 0;
+  border: 1px solid var(--edge); border-radius: 8px; padding: 8px 10px;
+}
+.pj-search { margin: 0 14px 11px; }
+.pj-tree > .pj-row { margin-bottom: 3px; border-radius: 8px; gap: 0; }
+.pj-row .pj-title, .pj-row .pj-type, .pj-row .pj-link {
+  flex: 1; justify-content: start; text-align: left; color: var(--ink); gap: 7px; min-width: 0;
+}
+.pj-row .pj-title { font-weight: 550; padding-block: 8px; }
+.pj-row .pj-title span, .pj-row .pj-type span, .pj-row .pj-link, .pj-paper {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pj-title .pj-arrow-icon { width: 13px; height: 13px; color: var(--muted); }
+.pj-title[aria-expanded="true"] .pj-arrow-icon { transform: rotate(90deg); }
+.pj-title .pj-folder-icon { color: var(--blue); }
+.pj-row:has(.pj-title[aria-expanded="true"]) { background: var(--page); }
+.pj-row:has(.pj-title[aria-current="true"]) { background: var(--tint); }
+.pj-current { margin-left: auto; color: var(--blue); font-size: 11px; white-space: nowrap; }
+.pj-branch { margin: 5px 0 12px 12px; padding-left: 9px; border-left: 1px solid var(--edge); }
+.pj-type svg { color: var(--muted); width: 16px; height: 16px; }
+.pj-type small { margin-left: auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pj-type[aria-expanded="true"], .pj-type[aria-expanded="true"] svg { color: var(--blue); }
+.pj-row button svg:is(.pj-add-icon,.pj-close-icon,.pj-edit-icon) { width: 15px; height: 15px; }
+.pj-details { max-height: min(230px, 30vh); overflow-y: auto; scrollbar-width: thin; margin: 2px 0 6px 10px; }
+.pj-details .pj-row, .pj-details .pj-paper, .pj-details > button { width: 100%; }
+.pj-details .pj-link, .pj-details > button { text-align: left; display: block; padding: 5px 7px; font-size: 12px; }
+.pj-details .pj-link { color: var(--muted); }
+#pj-add-picked { color: var(--blue); }
+#pj-reset:hover, #pj-delete, .pj-unlink:hover:enabled, .pj-status.error, .pj-error { color: var(--red); }
+.pj-progress { flex-direction: column; align-items: start; margin: 8px 5px 10px; color: var(--muted); font-size: 11px; }
+.pj-progress progress { accent-color: var(--accent); height: 5px; width: 100%; border: 0; border-radius: 5px; overflow: hidden; background: var(--edge); }
+.pj-progress progress::-moz-progress-bar { background: var(--blue); border-radius: 5px; }
+.pj-actions { margin: 6px 3px 0; gap: 6px; }
+.pj-actions button { font-size: 12px; white-space: nowrap; padding: 6px 4px; flex: 1; }
+#pj-increment { border: 1px solid var(--edge); background: var(--page); color: var(--blue); }
+#pj-increment:hover:enabled { background: var(--tint); }
+.pj-hint, .pj-footer, .pj-status, .pj-error { line-height: 1.65; font-size: 12px; }
+.pj-hint, .pj-status, .pj-footer { color: var(--muted); }
+.pj-hint { padding: 5px 6px; overflow-wrap: anywhere; }
+.pj-footer { border-top: 1px solid var(--edge); padding: 12px 17px; }
+.pj-status { padding: 8px 15px; overflow-wrap: anywhere; }
+.pj-status:empty, .pj-error:empty { display: none; }
+.pj-dialog {
+  font-size: 13px; background: var(--page); color: var(--ink); border: 1px solid var(--edge);
+  box-shadow: 0 14px 48px #06173330; width: min(430px, 95vw); padding: 20px 21px 14px;
+  border-radius: 15px; max-height: calc(100vh - 20px); overflow-wrap: anywhere;
+}
+.pj-dialog::backdrop { background: #09152b45; }
+.pj-dialog h2 { font-size: 16px; font-weight: 650; margin-bottom: 15px; }
+#pj-name { width: 100%; background: var(--bar); }
+.pj-dialog .pj-hint { padding: 6px 0; }
+.pj-dialog label { margin-top: 10px; gap: 7px; cursor: pointer; }
+.pj-dialog label input { margin: 0; accent-color: var(--accent); }
+.pj-dialog footer { padding-top: 14px; gap: 8px; justify-content: flex-end; }
+.pj-dialog footer button { padding: 7px 14px; }
+#pj-delete { margin-right: auto; padding-left: 5px; }
+#pj-confirm-delete { color: white; background: #b93832; }
+.pj-error { margin-top: 8px; }
+.pj-options { max-height: min(390px, 53vh); overflow: auto; scrollbar-width: thin; }
+.pj-options .pj-attach { width: 100%; flex-direction: column; gap: 2px; align-items: start; padding: 10px; text-align: left; color: var(--ink); }
+.pj-attach small { font-size: 12px; font-weight: 400; color: var(--muted); }

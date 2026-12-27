@@ -1,0 +1,138 @@
+.zds-md {
+  --zds-md-border: color-mix(in srgb, currentColor 16%, transparent);
+  --zds-md-tint: color-mix(in srgb, currentColor 6%, transparent);
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.65;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.zds-md :is(p, ul, ol, blockquote, pre, table, hr, .zds-equation) {
+  margin: 0.7em 0;
+}
+
+.zds-md :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 1.02em;
+  line-height: 1.45;
+  font-weight: 650;
+  margin: 1.15em 0 0.4em;
+}
+
+.zds-md h1 { font-size: 1.22em; }
+.zds-md h2 { font-size: 1.12em; }
+.zds-md :is(strong, th) { font-weight: 650; }
+.zds-md :is(ol, ul) { padding-inline-start: 1.65em; }
+.zds-md li { margin: 0.24em 0; }
+.zds-md li > :is(ol, ul) { margin-block: 0.2em; }
+.zds-md li::marker { color: color-mix(in srgb, currentColor 72%, transparent); }
+
+.zds-md blockquote {
+  padding-inline-start: 0.8em;
+  border-inline-start: 3px solid var(--zds-md-border);
+}
+
+.zds-md hr {
+  border: none;
+  border-top: 1px solid var(--zds-md-border);
+}
+
+.zds-md code {
+  font: 0.92em/1.55 ui-monospace, Menlo, Consolas, monospace;
+  background: var(--zds-md-tint);
+  border-radius: 4px;
+  padding: 0.12em 0.3em;
+}
+
+.zds-md pre {
+  white-space: pre;
+  padding: 0.75em;
+  background: var(--zds-md-tint);
+  border-radius: 7px;
+  font: inherit;
+  tab-size: 2;
+}
+
+.zds-md pre code {
+  background: none;
+  padding: 0;
+  white-space: inherit;
+}
+
+.zds-md :is(pre, table, .zds-equation) {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.zds-md table {
+  border-collapse: collapse;
+  font-size: 0.94em;
+  line-height: 1.45;
+}
+
+.zds-md :is(th, td) {
+  border: 1px solid var(--zds-md-border);
+  padding: 0.4em 0.65em;
+  min-width: 5em;
+  text-align: start;
+  vertical-align: top;
+}
+
+.zds-md th { background: var(--zds-md-tint); }
+
+.zds-md .zds-equation {
+  text-align: center;
+  padding-block: 0.3em;
+}
+
+.zds-md math {
+  font-family: math;
+  font-size: 1.08em;
+  color: inherit;
+}
+
+.zds-md .zds-inline-math {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  vertical-align: middle;
+  scrollbar-width: thin;
+}
+
+.zds-md > :first-child,
+.zds-md :is(blockquote, li) > :first-child { margin-top: 0; }
+
+.zds-md > :last-child,
+.zds-md :is(blockquote, li) > :last-child { margin-bottom: 0; }
+
+.zds-md button.zds-cite {
+  appearance: none;
+  display: inline-block;
+  margin: 0 0.24em;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 6px;
+  padding: 0.06em 0.45em;
+  background-color: light-dark(#eff4ff, #263758);
+  color: light-dark(#2555a9, #b5ceff);
+  font: 550 0.87em/1.5 system-ui, sans-serif;
+  white-space: nowrap;
+  vertical-align: 0.06em;
+  cursor: pointer;
+}
+
+.zds-md button.zds-cite:enabled:hover,
+.zds-md button.zds-cite:focus-visible {
+  background-color: light-dark(#dce8ff, #324d80);
+  text-decoration: underline;
+}
+
+/* 代码颜色在深浅主题下分别适配，代码本身可原样复制。 */
+.zds-md pre code :is(.hljs-keyword,.hljs-tag,.hljs-selector-tag,.hljs-meta) { color: light-dark(#803399,#d5a9ff); }
+.zds-md pre code :is(.hljs-title,.hljs-name,.hljs-built_in,.hljs-type,.hljs-attr) { color: light-dark(#1359ab,#91c5ff); }
+.zds-md pre code :is(.hljs-number,.hljs-literal,.hljs-variable,.hljs-symbol) { color: light-dark(#95450a,#ffbb8d); }
+.zds-md pre code :is(.hljs-string,.hljs-regexp,.hljs-doctag,.hljs-addition) { color: light-dark(#0b6850,#86dbbd); }
+.zds-md pre code :is(.hljs-comment,.hljs-quote) { color: light-dark(#546575,#aab6c2); font-style: italic; }
+.zds-md pre code .hljs-deletion { color: light-dark(#b82936,#ff9eac); }

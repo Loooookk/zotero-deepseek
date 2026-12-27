@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 把当前插件安装进 Zotero 9（重启 Zotero 后生效）
+# 把当前插件安装进 Zotero（重启 Zotero 后生效）
 #
 # 关键点（在 Zotero 9.0.x 上实测）：
 #   1. Zotero 9 默认 extensions.startupScanScopes=0 —— 启动时根本不扫描

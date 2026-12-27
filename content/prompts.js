@@ -237,7 +237,7 @@ var DeepSeekPrompts = (function () {
     qaPaperBlock(meta, fulltext) {
       const lines = ["【论文元数据】", metaBlock(meta)];
       if (fulltext) {
-        lines.push("", "【论文全文】", fulltext);
+        lines.push("", "【可用论文段落，长文可能节选】", fulltext);
       } else {
         lines.push(
           "",

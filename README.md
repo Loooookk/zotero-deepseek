@@ -1,119 +1,44 @@
 # Zotero DeepSeek 助手
 
-接入 [DeepSeek](https://platform.deepseek.com) 大模型的 **Zotero 9** 插件，让文献管理从"存"走向"读"与"写"：智能总结、论文问答、多篇对比、阅读笔记整理、划词翻译/请教。
+在 Zotero 9–11 里读论文、做调研。**每篇文献都有独立的 AI 阅读记录**，也可以**从整个文献库出发，围绕一个课题持续整理证据**。
 
-## 功能一览
+[下载 v2.4.0 安装包](https://github.com/Loooookk/zotero-deepseek/releases/download/v2.4.0/zotero-deepseek-2.4.0.xpi) · [使用指南](docs/guide.md) · [版本记录](https://github.com/Loooookk/zotero-deepseek/releases)
 
-| 功能 | 入口 | 说明 |
-| --- | --- | --- |
-| 📄 文献智能总结 | 条目右键 → DeepSeek 助手 → 总结这篇文献 | 一句话概括、详细摘要、创新点、试验方法、主要结果、局限性与关键词，标签页展示 |
-| 💬 论文全文问答 | 条目右键 → DeepSeek 助手 → 论文问答 | 基于整篇全文（128K 上下文直塞）多轮对话，带快捷问题；对话可保存为条目笔记 |
-| 📊 多篇对比表 | 多选 2~15 篇 → 右键 → DeepSeek 助手 → 多篇对比 | 一键生成对比表（研究问题/方法/数据集/指标/结论/创新点）+ 整体综述，可复制 Markdown 或存为独立笔记 |
-| 📝 阅读笔记整理 | 条目右键 → DeepSeek 助手 → 整理阅读笔记 | 收集该文献的子笔记与 PDF 标注（高亮/批注），重写为结构化笔记（背景/方法/结论/我的思考/疑问） |
-| ✨ 提取创新点 | 条目右键 / 工具菜单 | 按重要性列出 3~5 条创新点并附解释 |
-| 🧪 提取试验方法 | 条目右键 / 工具菜单 | 研究设计、数据集、实验步骤、基线对比与评估指标、可复现性 |
-| 🌐 划词翻译 | PDF 阅读器选中文字 → 弹窗「DeepSeek 翻译」 | 浮动面板显示中文译文，可复制 |
-| 📖 请教此文 | PDF 阅读器选中文字 → 弹窗「请教此文」 | 把选段发给论文问答窗口，结合全文解释该段（自动打开/聚焦问答窗口） |
-| 💾 保存为笔记 | 各结果窗口 → 保存为笔记 | 分析结果/对话/对比表一键存为 Zotero 笔记（对比表为独立笔记） |
+## 一篇文献，一份 AI 阅读记录
 
-**核心特性**
+> 行道树下和日照路段的气温相差多少？这个差距能代表整个夏季吗？请标出原文页码。
 
-- 总结与问答自动读取 PDF 全文：优先读 Zotero 索引缓存，其次自建缓存（同篇第二次秒开），未缓存时现场提取并**超时自动降级**（默认 20 秒，超时改用摘要，后台提取完成后写缓存）
-- 生成过程实时显示接收进度；输入文本智能截断（总结取头尾精华，问答直塞 8 万字符）
-- 所有请求本地直连 DeepSeek API，API Key 仅存本机 Zotero 配置
-- 纯 JS 实现、零构建依赖；基于 Zotero 9 官方 MenuManager 菜单系统与阅读器事件
+打开 PDF，在右侧 **DeepSeek 论文问答** 里提问。下次打开同一份 PDF，可以接着上次的对话追问。切到另一篇论文时，侧栏也会切换到那篇的记录。
 
-## 环境要求
+- **回到原文**　点击回答中的蓝色页码，核对实验条件和上下文。
+- **保留思路**　从任意回答另开分支，原来的讨论仍然保留。
+- **整理笔记**　按主题收藏回答，或把选段和解释保存为 Zotero 笔记。侧栏和独立窗口共享本篇记录。
 
-- Zotero **9.x**
-- [DeepSeek API Key](https://platform.deepseek.com/api_keys)（新用户通常有免费额度）
+<img src="docs/reading.png" width="590" alt="两轮 PDF 问答，带可点击的原文页码与收藏入口。示例使用模拟数据。"/>
 
-## 安装
+## 从整个文献库开展项目调研
 
-### 方式 A：下载 .xpi 安装（推荐）
+> 我想研究城市绿地的夏季降温效果。文献库中哪些文章有实地测量？行道树和屋顶绿化的效果可以直接比较吗？
 
-1. 从 [Releases](../../releases) 下载最新 `zotero-deepseek-*.xpi`
-2. Zotero → 工具 → 插件 → 右上角齿轮 → **Install Plugin From File…** → 选择 `.xpi`
-3. 重启 Zotero
+**只知道方向，也能开始选文。** 在「工具 → DeepSeek 助手 → 文献库问答」中选「整个文献库」，打开「筛选 → AI 选文」。用一句话描述课题，就能先在本机找候选。还可以让 AI 补充中英文检索词。
 
-### 方式 B：开发模式（源码目录直装，改代码即生效）
+精筛前先预览发送范围和预计用量。确认后，AI 会逐篇给出**核心相关、可能相关、待核对、不相关**的判断和理由。展开摘要核对，勾选想读的论文，一次加入新项目或已有项目。
 
-```bash
-bash scripts/package.sh      # 打包 .xpi
-bash scripts/install-dev.sh  # 写入 Zotero 配置目录 + 开启启动扫描
-```
+![按课题筛选文献，逐篇查看推荐理由并勾选，使用模拟数据](docs/discovery.png)
 
-> ⚠️ Zotero 9 默认 `extensions.startupScanScopes=0`（启动时不扫描新放入的插件）、`extensions.autoDisableScopes=15`（扫描到的插件自动禁用）。`install-dev.sh` 会自动写入以下偏好恢复经典行为：
->
-> ```
-> user_pref("extensions.startupScanScopes", 15);
-> user_pref("extensions.autoDisableScopes", 0);
-> ```
+1. **建立项目**　一个项目可收录同一文库内多个分类的论文。点击「用于问答」切换研究范围。
+2. **逐篇对照**　用「证据矩阵」比较研究方法、样本与主要发现，再用「深度研究」生成带引用的综述。
+3. **持续跟进**　项目集中管理历史对话、证据矩阵、收藏图表、研究综述和引文核查。补充文献后，点「仅新增」单独分析待研究的论文。
 
-## 配置
+![项目关联文献与问答范围，使用模拟数据](docs/project.png)
 
-1. **工具 → DeepSeek 助手 → 设置…**
-2. 粘贴 API Key，点「测试连接」确认
-3. 按需调整模型、API 地址、温度、输出长度与回答语言，保存
+**想逐篇分析所有筛选结果？** 打开「筛选 → 篇数上限」，选「筛选后全部」。如果范围是整个文库且没有其他筛选条件，就会纳入当前文库的全部文献。点击「预览分析」核对篇数、证据覆盖和预估用量，再确认运行。也可以选 5、10、12、20、50 篇，或自定义上限。
 
-## 模型说明
+## 安装与使用
 
-- 默认模型 **`deepseek-chat`**：官方 API 中该名称始终指向**最新版 DeepSeek-V3 系列对话模型**，无需升级插件即可用上最新模型
-- `deepseek-reasoner`：DeepSeek-R1 推理模型（不支持 JSON 输出，总结/对比会退化为自由文本，且更慢）
-- 未来新模型发布后，直接在设置里输入新模型名即可
-- API 地址兼容任何 OpenAI 格式服务/中转（如 `https://api.deepseek.com`、`/v1` 前缀、自建代理）
+1. 下载上方的 `.xpi` 文件。在 Zotero 中打开「工具 → 插件」，点齿轮，选择「从文件安装插件…」，选中下载的文件。
+2. 在「工具 → DeepSeek 助手 → 设置」中配置 DeepSeek、兼容的模型服务或本机模型。仅做本地检索无需密钥。
 
-## 常见问题
+以上截图均来自模拟文库与模拟模型。对话和项目记录保存在本机。AI 扩展检索词只发送课题，精筛发送课题、必要题录和摘要节选。使用远程模型问答时，相关问题、上下文和选中的证据会发给所配置的服务。逐篇研究依据题录、摘要和提取的正文片段，部分文献可能只有题录。大批量任务可能产生较高费用，重要结论请回到原文核对。
 
-| 现象 | 处理 |
-| --- | --- |
-| 重启后「工具」菜单里没有 DeepSeek 助手 | 确认插件已在 工具 → 插件 中启用；直接放入 extensions 目录的 `.xpi` 需写入上文两个偏好或改用 UI 安装 |
-| 提示「尚未配置 API Key」 | 工具 → DeepSeek 助手 → 设置，粘贴 Key 后点测试连接 |
-| HTTP 401 / 403 | Key 无效或没有权限，重新生成 Key |
-| HTTP 402 | 账户余额不足，前往 platform.deepseek.com 充值 |
-| HTTP 429 | 请求过于频繁，稍后重试 |
-| 网络错误 / 超时 | 检查网络/代理；或把 API 地址换成可用的中转地址 |
-| 总结未读取到全文 | 部分扫描版 PDF 无文本层，只能基于摘要分析；可在 Zotero 中「重新索引」 |
-| 划词弹窗没有按钮 | 确认在 PDF 阅读器（非笔记编辑器）中选中文字；插件需重启 Zotero 后生效 |
-
-## 项目结构
-
-```
-zotero-deepseek/
-├── manifest.json          # 插件清单（Zotero 9 规范）
-├── bootstrap.js           # 插件入口（startup/shutdown/onMainWindowLoad）
-├── prefs.js               # 默认偏好（Zotero 9 读取插件根目录的 prefs.js）
-├── chrome.manifest        # chrome 资源包声明
-├── update.json            # 自动更新清单
-├── content/
-│   ├── api.js             # DeepSeek API 客户端（OpenAI 兼容，进度回调/超时/错误分类）
-│   ├── prompts.js         # 提示词模板（总结/创新点/方法/翻译/问答/对比/整理）
-│   ├── extract.js         # 元数据、PDF 全文提取（三级缓存 + 超时降级）、笔记/标注收集
-│   ├── reader-popup.js    # 阅读器划词弹窗（翻译 + 请教此文）
-│   ├── core.js            # 主逻辑：菜单、分析调度、问答、窗口管理
-│   └── windows/           # 结果窗口 / 设置窗口 / 问答窗口（XHTML + JS）
-└── scripts/               # package.sh（打包）/ install-dev.sh（开发安装）
-```
-
-## 开发提示
-
-- 插件运行在 Zotero 9 提供的 system 权限沙箱中：可用 `Zotero`、`Services`、`ChromeUtils`、`fetch`/`XMLHttpRequest`、`IOUtils`、`PathUtils`；**没有** `Components/Cu/Cc/Ci`（需 XPCOM 服务时用 `ChromeUtils.importESModule("resource://gre/modules/XPCOMUtils.sys.mjs")` + `defineLazyServiceGetter`）
-- `startup()` 中**不要** `await Zotero.uiReadyPromise`（会死锁）；主窗口菜单用官方 `Zotero.MenuManager.registerMenu` API
-- 实测坑位备忘（Zotero 9.0.6 / macOS）：
-  - `onMainWindowLoad` 钩子对插件不触发，菜单文字不要依赖插件 ftl 注入（用 `onShowing` 里 `menuElem.setAttribute("label", …)`）
-  - 插件（file:// 源）`registerChrome` 必须用**绝对路径**，且要等 `Zotero.uiReadyPromise` 后注册（早期注册会被启动流程覆盖）
-  - `openWindow` 第 5 参数不接受 JS 字符串，用窗口名 + 全局 Map 传参
-- 查看日志：工具 → 开发者 → Error Console（`Zotero.debug` 输出需开启 Debug Output Logging）
-
-## 发布流程
-
-```bash
-bash scripts/package.sh                          # 生成 zotero-deepseek-<version>.xpi
-# 修改 manifest.json 的 update_url 与 update.json 的 update_link 为实际地址
-git tag v<version> && git push origin v<version>
-gh release create v<version> zotero-deepseek-<version>.xpi --title "v<version>" --notes "更新说明"
-```
-
-## 许可证
-
-MIT
+[完整功能与开发说明](docs/guide.md) · [第三方许可](content/vendor/LICENSES.txt) · MIT

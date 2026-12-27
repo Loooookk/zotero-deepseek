@@ -1,7 +1,7 @@
 /*
- * PDF 阅读器划词翻译（Zotero 9 阅读器事件）
+ * PDF 阅读器划词翻译
  *
- * Zotero 9 阅读器（React 版）在划词弹窗渲染时向 chrome 侧派发
+ * Zotero 阅读器在划词弹窗渲染时向 chrome 侧派发
  * customEvent（type = "renderTextSelectionPopup"），注册方式：
  *
  *   Zotero.Reader.registerEventListener(type, handler, pluginID);
@@ -49,18 +49,16 @@ var DeepSeekReaderPopup = (function () {
       if (!doc || typeof append !== "function") {
         return;
       }
-      if (doc.querySelector(".zds-popup-translate-btn")) {
-        return; // 同一弹窗只加一次
-      }
       const text = getSelectionText(reader, params);
       if (!text) {
         return;
       }
+      ensureStyles(doc);
       const btn = doc.createElement("button");
       btn.type = "button";
       btn.className = "zds-popup-translate-btn";
-      btn.textContent = "DeepSeek 翻译";
-      btn.title = "使用 DeepSeek 将选中文本翻译为中文";
+      btn.textContent = "翻译";
+      btn.title = "DeepSeek · 使用当前模型将选中文本翻译为中文";
       btn.addEventListener("mousedown", (e) => e.stopPropagation());
       btn.addEventListener("click", (e) => {
         e.preventDefault();
@@ -79,15 +77,40 @@ var DeepSeekReaderPopup = (function () {
       qaBtn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        askPaper(reader, text);
+        askPaper(reader, text, "passage", params?.annotation);
       });
       append(qaBtn);
+
+      const picker = doc.createElement("select");
+      picker.className = "zds-popup-reading";
+      picker.title = "结合论文解释术语或公式，回答后可保存批注";
+      picker.setAttribute("aria-label", "智能精读");
+      for (const [id, label] of [["", "精读"], ["term", "划词解释"], ["formula", "公式解析"]]) {
+        const option = doc.createElement("option");
+        option.value = id;
+        option.textContent = label;
+        option.disabled = !id;
+        picker.append(option);
+      }
+      picker.value = "";
+      picker.addEventListener("mousedown", e => e.stopPropagation());
+      picker.addEventListener("click", e => e.stopPropagation());
+      picker.addEventListener("change", () => {
+        const mode = picker.value;
+        picker.value = "";
+        if (mode) askPaper(reader, text, mode, params?.annotation);
+      });
+      append(picker);
     } catch (e) {
       Zotero.logError(e);
     }
   }
 
   function getSelectionText(reader, params) {
+    const selection = params?.annotation?.text?.trim();
+    if (selection) {
+      return selection;
+    }
     try {
       if (reader && reader._iframeWindow) {
         const sel = reader._iframeWindow.getSelection();
@@ -97,30 +120,16 @@ var DeepSeekReaderPopup = (function () {
         }
       }
     } catch (e) {}
-    try {
-      const t = params && params.annotation && params.annotation.text;
-      if (t && String(t).trim()) {
-        return String(t).trim();
-      }
-    } catch (e) {}
     return "";
   }
 
-  function askPaper(reader, text) {
+  async function askPaper(reader, text, mode, annotation) {
+    const plugin = Zotero.DeepSeek;
     try {
-      const itemID = reader && reader.itemID;
-      if (!itemID) {
-        Zotero.debug("[zotero-deepseek] 问论文失败：reader.itemID 缺失");
-        return;
-      }
-      const question =
-        "请结合论文上下文解释以下选段：先给出中文释义，再说明这段在论文中的作用，" +
-        "以及它与论文主要结论的关系。\n\n选段：\n\"\"\"\n" + text + "\n\"\"\"";
-      if (Zotero.DeepSeek && Zotero.DeepSeek.sendToQaWindow) {
-        Zotero.DeepSeek.sendToQaWindow(itemID, question);
-      }
+      const question = await DeepSeekReading.question(reader.itemID, mode, text, annotation);
+      plugin.sendToQaWindow(reader.itemID, question, reader.tabID);
     } catch (e) {
-      Zotero.logError("[zotero-deepseek] 问论文异常: " + e);
+      plugin.alert(e.message || "请在阅读器中重新选择文本。");
     }
   }
 
@@ -128,17 +137,34 @@ var DeepSeekReaderPopup = (function () {
     const panel = createPanel(doc, reader);
     setLoading(panel);
     const t0 = Date.now();
+    let translated = "";
     try {
-      const result = await DeepSeekAPI.chat({
-        system: DeepSeekPrompts.translateSystem(),
+      const task = Zotero.DeepSeek.task("translate");
+      panel._zdsMeta.textContent = task.modelLabel;
+      const result = await task.chat({
+        signal: panel._zdsController.signal,
+        onDelta: chunk => {
+          translated += chunk;
+          panel._zdsBody.className = "zds-body";
+          panel._zdsBody.textContent = translated;
+        },
+        system: task.system(DeepSeekPrompts.translateSystem()),
         user: DeepSeekPrompts.translateUser(text),
         temperature: 0.2,
         maxTokens: 4096,
         timeoutMs: 120000,
       });
       setResult(panel, result, Date.now() - t0);
+      const usage = task.usage();
+      if (usage) {
+        const summary = doc.createElement("div");
+        summary.className = "zds-translation-usage";
+        summary.textContent = DeepSeekUsage.label(usage);
+        summary.title = DeepSeekUsage.detail(usage);
+        panel.appendChild(summary);
+      }
     } catch (e) {
-      setError(panel, e);
+      if (!panel._zdsController.signal.aborted) setError(panel, e);
     }
   }
 
@@ -149,6 +175,14 @@ var DeepSeekReaderPopup = (function () {
     styledDocs.add(doc);
     const style = doc.createElement("style");
     style.textContent = `
+.selection-popup .custom-sections > .section:has(> :is(.zds-popup-translate-btn, .zds-popup-reading)) {
+  display: inline-flex !important;
+  align-items: center;
+  vertical-align: middle;
+  width: auto !important;
+  padding: 4px 0 !important;
+  border: none !important;
+}
 .zds-popup-translate-btn {
   font: 12px/1.4 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif !important;
   color: #fff !important;
@@ -160,6 +194,12 @@ var DeepSeekReaderPopup = (function () {
   cursor: pointer !important;
 }
 .zds-popup-translate-btn:hover { background: #3b56d4 !important; }
+.zds-popup-reading {
+  font: 12px/1.4 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif !important;
+  color: #2557b6 !important; background-color: #edf3ff !important;
+  border: 0 !important; border-radius: 6px; padding: 3px 4px; margin-inline: 2px;
+  cursor: pointer; width: 54px;
+}
 .zds-popup-qa-btn { background: #16a34a !important; }
 .zds-popup-qa-btn:hover { background: #128a3e !important; }
 .zds-translate-panel {
@@ -188,6 +228,9 @@ var DeepSeekReaderPopup = (function () {
 }
 .zds-translate-panel .zds-head .zds-title { font-weight: 700; color: #4d6bfe; }
 .zds-translate-panel .zds-head .zds-meta { flex: 1; }
+.zds-translate-panel .zds-translation-usage {
+  padding: 4px 12px 9px; font-size: 12px; opacity: .8; text-align: right;
+}
 .zds-translate-panel .zds-head button {
   border: 0; background: #eef0f4; border-radius: 6px; padding: 2px 9px;
   cursor: pointer; font-size: 12px; color: #374151;
@@ -202,13 +245,23 @@ var DeepSeekReaderPopup = (function () {
 }
 .zds-translate-panel .zds-body.zds-error { color: #b42318; }
 .zds-translate-panel .zds-body.zds-loading { color: #6b7280; }
+@media (prefers-color-scheme: dark) {
+  .zds-translate-panel { background: #292c32; color: #eceef3; border-color: #444955; }
+  .zds-translate-panel .zds-head { background: #23262b; color: #cbd3df; border-color: #444955; }
+  .zds-translate-panel .zds-head .zds-title { color: #9ebcff; }
+  .zds-translate-panel .zds-body.zds-error { color: #ff9c9f; }
+  .zds-translate-panel .zds-body.zds-loading { color: #b4bdca; }
+}
 `;
     (doc.head || doc.documentElement).appendChild(style);
   }
 
   function createPanel(doc, reader) {
     ensureStyles(doc);
-    doc.querySelectorAll(".zds-translate-panel").forEach((n) => n.remove());
+    doc.querySelectorAll(".zds-translate-panel").forEach(n => {
+      if (n._zdsClose) n._zdsClose();
+      else n.remove();
+    });
 
     const panel = doc.createElement("div");
     panel.className = "zds-translate-panel";
@@ -243,10 +296,16 @@ var DeepSeekReaderPopup = (function () {
     panel._zdsMeta = meta;
     panel._zdsResult = "";
 
-    closeBtn.addEventListener("click", () => panel.remove());
+    panel._zdsController = new (Zotero.getMainWindow().AbortController)();
+    panel._zdsClose = () => {
+      panel._zdsController.abort();
+      doc.removeEventListener("mousedown", dismiss, true);
+      panel.remove();
+    };
+    closeBtn.addEventListener("click", panel._zdsClose);
     copyBtn.addEventListener("click", () => {
       try {
-        ZDS_Services.clipboardHelper.copyString(panel._zdsResult || body.textContent);
+        Zotero.Utilities.Internal.copyTextToClipboard(panel._zdsResult || body.textContent);
         meta.textContent = "已复制 ✓";
       } catch (e) {}
     });
@@ -256,8 +315,7 @@ var DeepSeekReaderPopup = (function () {
       if (panel.contains(ev.target)) {
         return;
       }
-      panel.remove();
-      doc.removeEventListener("mousedown", dismiss, true);
+      panel._zdsClose();
     };
     doc.addEventListener("mousedown", dismiss, true);
 
@@ -286,8 +344,8 @@ var DeepSeekReaderPopup = (function () {
 
   function setLoading(panel) {
     panel._zdsBody.className = "zds-body zds-loading";
-    panel._zdsBody.textContent = "⏳ 正在调用 DeepSeek 翻译…";
-    panel._zdsMeta.textContent = DeepSeekAPI.getPref("model", "deepseek-chat");
+    panel._zdsBody.textContent = "正在翻译…";
+    panel._zdsMeta.textContent = "";
   }
 
   function setResult(panel, text, elapsedMs) {
@@ -295,7 +353,7 @@ var DeepSeekReaderPopup = (function () {
     panel._zdsBody.textContent = text;
     panel._zdsResult = text;
     panel._zdsMeta.textContent =
-      DeepSeekAPI.getPref("model", "deepseek-chat") + " · " + (elapsedMs / 1000).toFixed(1) + "s";
+      panel._zdsMeta.textContent + " · " + (elapsedMs / 1000).toFixed(1) + "s";
   }
 
   function setError(panel, e) {

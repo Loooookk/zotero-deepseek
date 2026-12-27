@@ -1,34 +1,9 @@
 /*
- * Zotero DeepSeek 助手 —— 主逻辑（Zotero 9）
+ * Zotero DeepSeek 助手 —— 主逻辑
  *
  * 负责：菜单注入（工具菜单 + 条目右键菜单）、分析调度、
  * 结果窗口/设置窗口的打开、偏好管理、chrome 内容注册。
  */
-
-var ZDS_Services = {};
-(function () {
-  const { XPCOMUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/XPCOMUtils.sys.mjs"
-  );
-  XPCOMUtils.defineLazyServiceGetter(
-    ZDS_Services,
-    "aomStartup",
-    "@mozilla.org/addons/addon-manager-startup;1",
-    "amIAddonManagerStartup"
-  );
-  XPCOMUtils.defineLazyServiceGetter(
-    ZDS_Services,
-    "clipboardHelper",
-    "@mozilla.org/widget/clipboardhelper;1",
-    "nsIClipboardHelper"
-  );
-  XPCOMUtils.defineLazyServiceGetter(
-    ZDS_Services,
-    "chromeRegistry",
-    "@mozilla.org/chrome/chrome-registry;1",
-    "nsIChromeRegistry"
-  );
-})();
 
 var ZoteroDeepSeek = class ZoteroDeepSeek {
   constructor(data) {
@@ -36,93 +11,98 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
     this.version = data.version;
     this.rootURI = data.rootURI;
     this.api = DeepSeekAPI;
+    this.preview = DeepSeekPreview;
+    this.usage = DeepSeekUsage;
     this.prompts = DeepSeekPrompts;
+    this.templates = DeepSeekTemplates;
+    this.citations = DeepSeekCitations;
+    this.sources = DeepSeekSources;
     this.extract = DeepSeekExtract;
     this.readerPopup = DeepSeekReaderPopup;
+    this.chatUI = DeepSeekChatUI;
+    this.markdown = DeepSeekMarkdown;
+    this._windowArgs = new Map();
   }
 
   async startup() {
     try {
       this.ensureDefaultPrefs();
-      this.readerPopup.register();
-      // 菜单：使用 Zotero 9 官方 MenuManager API（直接改 DOM 会被打开菜单时重建掉）
-      this.registerMenus();
-      // 暴露给结果/设置窗口使用
+      this.archive = new DeepSeekArchive();
+      this.chats = new DeepSeekChats(this);
+      this.library = new DeepSeekLibrary(this);
+      this.discovery = new DeepSeekDiscovery(this);
+      this.projects = new DeepSeekProjects(this);
+      this.ocr = new DeepSeekOCR(this);
+      this.library.tools = new DeepSeekLibraryTools(this.library);
+      this.research = new DeepSeekResearch(this);
+      this.explore = new DeepSeekExplore(this);
+      this.vision = new DeepSeekVision(this);
+      this.sidebar = new DeepSeekSidebar(this);
       Zotero.DeepSeek = this;
+      this.readerPopup.register();
+      this.registerMenus();
+      this.sidebar.register();
+      try { this.library.tools.register(); } catch (e) { Zotero.logError(e); }
+      try { this.vision.register(); } catch (e) { Zotero.logError(e); }
       Zotero.debug(
-        "[zotero-deepseek] 已就绪 · model=" + this.api.getPref("model", "deepseek-chat")
+        "[zotero-deepseek] 已就绪 · model=" + this.api.modelOptions().model
       );
-      // chrome 资源注册必须等主窗口就绪后执行（启动早期注册会失效，
-      // 已实测验证）；打开窗口前还会再次确保注册（见 openPrefs/openResultWindow）
-      this.registerChromeWhenReady();
     } catch (e) {
       Zotero.logError(e);
     }
   }
 
-  // chrome 资源注册必须在 uiReady 之后执行，且启动晚期会被重建覆盖，
-  // 因此持续重注册直到生效（打开窗口前还会再注册一次，双保险）
-  registerChromeWhenReady() {
-    if (this._chromePolling) {
-      return;
-    }
-    this._chromePolling = true;
-    const attempt = async () => {
-      try {
-        await Zotero.uiReadyPromise;
-        const testOK = () => {
-          try {
-            const u = Services.io.newURI("chrome://zdsfinal/content/windows/prefs.xhtml", null, null);
-            ZDS_Services.chromeRegistry.convertChromeURL(u);
-            return true;
-          } catch (e) {
-            return false;
-          }
-        };
-        for (let i = 0; i < 60; i++) {
-          this.registerChrome();
-          if (testOK()) {
-            Zotero.debug("[zotero-deepseek] chrome 资源注册已生效");
-            return;
-          }
-          await Zotero.Promise.delay(2000);
-        }
-        Zotero.debug("[zotero-deepseek] chrome 注册暂未生效（打开窗口前会再次注册）");
-      } catch (e) {
-        Zotero.logError("[zotero-deepseek] registerChromeWhenReady 异常: " + e);
+  async shutdown() {
+    this.library?.tools?.shutdown();
+    this.vision?.unregister();
+    this.readerPopup.unregister();
+    this.unregisterMenus();
+    this.sidebar?.unregister();
+    for (const win of Services.wm.getEnumerator(null)) {
+      if (win.document.documentURI.startsWith("chrome://zdsfinal/content/windows/")) {
+        win.close();
       }
-    };
-    attempt();
-  }
-
-  shutdown() {
-    try {
-      this.readerPopup.unregister();
-    } catch (e) {}
-    try {
-      this.unregisterMenus();
-    } catch (e) {}
-    try {
-      Zotero.DeepSeek = undefined;
-    } catch (e) {}
+    }
+    if (Zotero.DeepSeek === this) {
+      delete Zotero.DeepSeek;
+    }
+    this._chromeHandle?.destruct();
+    this._chromeHandle = null;
+    await this.chats?.shutdown();
+    await this.ocr?.shutdown?.();
+    await this.projects?.pending;
+    await this.archive?.pending;
+    await this.library?.history.pending;
+    await this.library?.index.pending;
+    this.sources.clear();
   }
 
   onMainWindowLoad() {
     // 菜单由 Zotero.MenuManager 在菜单打开时自动渲染，无需在此挂载
   }
 
-  onMainWindowUnload() {}
+  onMainWindowUnload(win) {
+    this.sidebar?.detach(win.document);
+  }
 
   registerChrome() {
-    try {
-      // Zotero 9（file:// 源插件）必须用绝对路径注册 chrome 内容
-      const manifestURI = Services.io.newURI("manifest.json", null, Services.io.newURI(this.rootURI));
-      ZDS_Services.aomStartup.registerChrome(manifestURI, [
-        ["content", "zdsfinal", this.rootURI + "content/"],
-      ]);
-    } catch (e) {
-      Zotero.logError("[zotero-deepseek] registerChrome failed: " + e);
+    if (this._chromeHandle) {
+      return;
     }
+    // 打开首个窗口时注册一次，持有注册句柄，直到插件停用。
+    // Gecko 153 的 getService 要求传入 nsIID，旧版沙箱可能没有 Ci。
+    const { XPCOMUtils } = ChromeUtils.importESModule("resource://gre/modules/XPCOMUtils.sys.mjs");
+    const services = {};
+    XPCOMUtils.defineLazyServiceGetter(
+      services,
+      "aomStartup",
+      "@mozilla.org/addons/addon-manager-startup;1",
+      typeof Ci === "undefined" ? "amIAddonManagerStartup" : Ci.amIAddonManagerStartup
+    );
+    const manifestURI = Services.io.newURI(this.rootURI + "manifest.json");
+    this._chromeHandle = services.aomStartup.registerChrome(manifestURI, [
+      ["content", "zdsfinal", this.rootURI + "content/"],
+    ]);
   }
 
   ensureDefaultPrefs() {
@@ -150,119 +130,76 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
     }
   }
 
-  /* ================= 菜单（Zotero 9 MenuManager API） ================= */
+  /* ================= 菜单 ================= */
 
-  // 菜单项在菜单每次打开时由 Zotero.MenuManager 渲染（直接改 DOM 会被重建掉）。
-  // 文字不依赖 l10n（本机 Zotero 9.0.6 的 onMainWindowLoad 钩子对插件不触发，
-  // 插件翻译文件注入不了，BBT 同样受影响），而是在渲染钩子里直接设置 label。
-  // 命令执行同时挂两条链：MenuManager 官方 onCommand + 元素上的自定义
-  // command 监听器（用事件对象上的标记去重），任何一条通都能生效。
   registerMenus() {
     this._menuIDs = [];
-    const self = this;
-    const execCmd = (name, fn) => {
-      return (ev) => {
-        try {
-          Zotero.debug("[zotero-deepseek] 菜单命令触发: " + name);
-        } catch (e) {}
-        // 去重：官方 onCommand 与自定义监听器可能都收到同一事件
-        try {
-          if (ev.__zdsHandled) {
-            Zotero.debug("[zotero-deepseek] 菜单命令已处理过（去重跳过）: " + name);
-            return;
+    // Zotero 11 每个窗口和文献库标签页都有自己的选择。菜单上下文中的
+    // 空数组也有效，不能改用其他窗口里上一次选中的条目。
+    const command = (label, run, visible) => {
+      const show = (_event, ctx) => {
+        ctx.menuElem.setAttribute("label", label);
+        if (visible) {
+          ctx.setVisible(visible(ctx.items));
+        }
+      };
+      return {
+        menuType: "menuitem",
+        onShowing: show,
+        onShown: show,
+        onCommand: (_event, ctx) => {
+          try {
+            run(ctx.items, ctx);
+          } catch (e) {
+            Zotero.logError(e);
           }
-          ev.__zdsHandled = true;
-        } catch (e) {}
-        try {
-          fn();
-        } catch (e) {
-          Zotero.logError("[zotero-deepseek] 菜单命令异常 " + name + ": " + e);
-          Zotero.debug("[zotero-deepseek] 菜单命令异常详情: " + (e && e.stack ? e.stack : e));
-        }
+        },
       };
     };
-    // 组合菜单项：保留既有钩子的同时追加可见性控制
-    const withVisibility = (item, checkFn) => {
-      const origShowing = item.onShowing;
-      const origShown = item.onShown;
-      item.onShowing = (ev, ctx) => {
-        if (origShowing) {
-          origShowing(ev, ctx);
-        }
-        checkFn(ev, ctx);
-      };
-      item.onShown = (ev, ctx) => {
-        if (origShown) {
-          origShown(ev, ctx);
-        }
-        checkFn(ev, ctx);
-      };
-      return item;
-    };
-    const setLabel = (text, cmdFn) => {
-      const apply = (ctx) => {
-        try {
-          if (ctx && ctx.menuElem) {
-            const el = ctx.menuElem;
-            el.setAttribute("label", text);
-            // 自定义 command 监听器兜底（元素跨菜单打开复用，用标记保证只绑一次）
-            if (cmdFn && !el.__zdsCmdBound) {
-              el.__zdsCmdBound = true;
-              el.addEventListener("command", (ev) => {
-                if (ev.target === ev.currentTarget) {
-                  cmdFn(ev);
-                }
-              });
-            }
-          }
-        } catch (e) {
-          Zotero.logError("[zotero-deepseek] setLabel 异常: " + e);
-        }
-      };
-      return { onShowing: (_ev, ctx) => apply(ctx), onShown: (_ev, ctx) => apply(ctx) };
-    };
-    const buildSubmenu = (prefix) => {
-      const isItemMenu = prefix === "zoterodeepseek-item-";
+    const buildSubmenu = (isItemMenu) => {
       const menus = [
-        { menuType: "menuitem", ...setLabel(isItemMenu ? "总结这篇文献" : "总结选中文献", execCmd("总结", () => self.analyzeSelected("summary"))), onCommand: execCmd("总结", () => self.analyzeSelected("summary")) },
-        { menuType: "menuitem", ...setLabel("论文问答", execCmd("问答", () => self.openQaSelected())), onCommand: execCmd("问答", () => self.openQaSelected()) },
-        withVisibility(
-          { menuType: "menuitem", ...setLabel("多篇对比", execCmd("对比", () => self.compareSelected())), onCommand: execCmd("对比", () => self.compareSelected()) },
-          (ev, ctx) => {
-            // 仅选中 2 篇及以上文献时显示
-            try {
-              const n = (ctx.items || []).filter(
-                (i) => i && typeof i.isRegularItem === "function" && i.isRegularItem()
-              ).length;
-              ctx.setVisible(n >= 2);
-            } catch (e) {}
-          }
-        ),
-        { menuType: "menuitem", ...setLabel("提取创新点", execCmd("创新点", () => self.analyzeSelected("innovations"))), onCommand: execCmd("创新点", () => self.analyzeSelected("innovations")) },
-        { menuType: "menuitem", ...setLabel("提取试验方法", execCmd("试验方法", () => self.analyzeSelected("methods"))), onCommand: execCmd("试验方法", () => self.analyzeSelected("methods")) },
-        withVisibility(
-          { menuType: "menuitem", ...setLabel("整理阅读笔记", execCmd("整理笔记", () => self.organizeSelected())), onCommand: execCmd("整理笔记", () => self.organizeSelected()) },
-          (ev, ctx) => {
-            // 仅恰好选中 1 篇且有子笔记/PDF 标注时显示
-            try {
-              const regs = (ctx.items || []).filter(
-                (i) => i && typeof i.isRegularItem === "function" && i.isRegularItem()
-              );
-              ctx.setVisible(regs.length === 1 && self.extract.hasReadingMaterials(regs[0]));
-            } catch (e) {}
-          }
-        ),
+        command(isItemMenu ? "总结这篇文献" : "总结选中文献", items => this.analyzeSelected("summary", items)),
+        command("分章节总结…", items => this.analyzeSelected("summary", items, true),
+          items => this.selectedDeepItems(items).length < 2),
+        command("论文问答", (items, ctx) => this.openQaSelected(items, ctx.tabID)),
+        command("扫描件文字识别…", (items, ctx) => {
+          const reader = ctx.tabType === "reader" && Zotero.Reader.getByTabID(ctx.tabID);
+          const itemID = reader?.itemID || this.selectedTargetItems(items)[0]?.id;
+          if (itemID) this.ocr.open(itemID);
+          else this.alert("请先选择或打开一篇 PDF。");
+        }, items => !isItemMenu || this.selectedTargetItems(items).length === 1),
+        command("文献库问答…", (_items, ctx) => this.library.open(ctx, isItemMenu ? "selection" : "library")),
+        command("查找相似文献…", (items, ctx) => {
+          const anchorID = this.selectedDeepItems(items)[0]?.id;
+          if (anchorID) this.explore.open({ config: this.library.context(ctx, "library"), scope: "library",
+            mode: "similar", anchorID, profileID: this.api.activeProfileID() });
+        }, items => this.selectedDeepItems(items).length === 1),
+        command("多篇对比", items => this.compareSelected(items), items => this.selectedRegularItems(items).length >= 2),
+        command("全文深度对比…", items => this.compareSelected(items, true),
+          items => this.selectedDeepItems(items).length >= 2),
+        command("提取创新点", items => this.analyzeSelected("innovations", items)),
+        command("提取试验方法", items => this.analyzeSelected("methods", items)),
+        command("整理阅读笔记", items => this.organizeSelected(items), selection => {
+          const items = this.selectedRegularItems(selection);
+          return items.length === 1 && this.extract.hasReadingMaterials(items[0]);
+        }),
       ];
-      // 条目右键菜单不提供「翻译选中文本」（整篇文献无法划词选中）
       if (!isItemMenu) {
         menus.push({ menuType: "separator" });
-        menus.push({ menuType: "menuitem", ...setLabel("翻译选中文本", execCmd("翻译", () => self.translateFocusedSelection())), onCommand: execCmd("翻译", () => self.translateFocusedSelection()) });
+        menus.push(command("图表问答…", (_items, ctx) => this.vision.open(ctx.win || Zotero.getMainWindow())));
+        menus.push(command("文献图谱与时间线…", (_items, ctx) => this.explore.open({
+          config: this.library.context(ctx, "library"), scope: "library", mode: "graph", profileID: this.api.activeProfileID(),
+        })));
+        menus.push(command("翻译选中文本", () => this.translateFocusedSelection()));
       }
       menus.push({ menuType: "separator" });
-      menus.push({ menuType: "menuitem", ...setLabel("设置…", execCmd("设置", () => self.openPrefs())), onCommand: execCmd("设置", () => self.openPrefs()) });
+      menus.push(command("管理快捷提问…", () => this.openPrefs("templates")));
+      menus.push(command("自定义侧边栏…", (_items, ctx) => this.sidebar.openLayout(ctx.tabType)));
+      menus.push(command("用量与费用…", () => this.openPrefs("usage")));
+      menus.push(command("设置…", () => this.openPrefs()));
       return {
         menuType: "submenu",
-        ...setLabel("DeepSeek 助手"),
+        onShowing: (_event, ctx) => ctx.menuElem.setAttribute("label", "DeepSeek 助手"),
         menus,
       };
     };
@@ -271,12 +208,25 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
       {
         menuID: "zoterodeepseek-tools",
         target: "main/menubar/tools",
-        menus: [buildSubmenu("zoterodeepseek-tools-")],
+        menus: [buildSubmenu(false)],
       },
       {
         menuID: "zoterodeepseek-item",
         target: "main/library/item",
-        menus: [buildSubmenu("zoterodeepseek-item-")],
+        menus: [buildSubmenu(true)],
+      },
+      {
+        menuID: "zoterodeepseek-collection",
+        target: "main/library/collection",
+        menus: [{
+          menuType: "menuitem",
+          onShowing: (_event, ctx) => {
+            ctx.menuElem.setAttribute("label", "DeepSeek · 在此分类中提问…");
+            const rows = ctx.collectionTreeRows;
+            ctx.setVisible(rows?.length === 1 && !!rows[0]?.isCollection?.());
+          },
+          onCommand: (_event, ctx) => this.library.open(ctx, "collection"),
+        }],
       },
     ];
 
@@ -289,7 +239,7 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
           menus: r.menus,
         });
         if (res) {
-          this._menuIDs.push(r.menuID);
+          this._menuIDs.push(res);
           Zotero.debug("[zotero-deepseek] MenuManager 注册成功: " + r.target);
         } else {
           Zotero.debug("[zotero-deepseek] MenuManager 注册失败: " + r.target);
@@ -311,55 +261,39 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
 
   /* ================= 选中条目 ================= */
 
-  selectedRegularItems() {
-    try {
-      const pane = Zotero.getActiveZoteroPane();
-      if (!pane) {
-        return [];
-      }
-      const items = pane.getSelectedItems() || [];
-      return items.filter((i) => i && typeof i.isRegularItem === "function" && i.isRegularItem());
-    } catch (e) {
-      return [];
-    }
+  selectedItems() {
+    return Zotero.getActiveZoteroPane()?.getSelectedItems() || [];
   }
 
-  // 常规条目；若选中的是 PDF 附件则回退到其父条目
-  selectedTargetItems() {
-    const regulars = this.selectedRegularItems();
+  selectedRegularItems(items = this.selectedItems()) {
+    return items.filter(item => item && item.isRegularItem());
+  }
+
+  selectedDeepItems(items = this.selectedItems()) {
+    // 同选父条目和附件时，以明确指定的 PDF 为准。保留同一篇下分别选中的附件。
+    const selected = items.filter(item => item && (item.isRegularItem() || item.isPDFAttachment()));
+    const parents = new Set(selected.filter(item => item.isPDFAttachment()).map(item => item.parentItemID));
+    return selected.filter(item => !parents.has(item.id));
+  }
+
+  selectedTargetItems(items = this.selectedItems()) {
+    const regulars = this.selectedRegularItems(items);
     if (regulars.length) {
       return regulars;
     }
-    try {
-      const pane = Zotero.getActiveZoteroPane();
-      if (!pane) {
-        return [];
+    // 阅读器标签页或直接选中的 PDF 必须保留附件 ID，避免读到同一条目的另一份 PDF。
+    const targets = new Map();
+    for (const item of items) {
+      // 标签页关闭或其条目被删除时，Zotero.Items.get() 可返回 false。
+      if (!item) {
+        continue;
       }
-      const selected = pane.getSelectedItems() || [];
-      const parents = [];
-      for (const it of selected) {
-        if (!it || !it.parentItemID) {
-          continue;
-        }
-        let parent;
-        try {
-          parent = Zotero.Items.get(it.parentItemID);
-        } catch (e) {
-          continue;
-        }
-        if (
-          parent &&
-          typeof parent.isRegularItem === "function" &&
-          parent.isRegularItem() &&
-          !parents.find((p) => p.id === parent.id)
-        ) {
-          parents.push(parent);
-        }
+      const target = item.isPDFAttachment() ? item : item.parentItem;
+      if (target && (target.isRegularItem() || target.isPDFAttachment())) {
+        targets.set(target.id, target);
       }
-      return parents;
-    } catch (e) {
-      return [];
     }
+    return [...targets.values()];
   }
 
   /* ================= 动作 ================= */
@@ -368,17 +302,18 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
     this.analyzeSelected("summary");
   }
 
-  analyzeSelected(mode) {
-    const items = this.selectedTargetItems();
+  analyzeSelected(mode, selection, deep = false) {
+    const explicit = deep && this.selectedDeepItems(selection);
+    const items = explicit?.length ? explicit : this.selectedTargetItems(selection);
     if (!items.length) {
       this.alert("请先在文献库中选中一篇文献（或它的 PDF 附件）。");
       return;
     }
-    this.openResultWindow(mode, items[0].id, null);
+    this.openResultWindow(mode, items[0].id, null, { deep });
   }
 
-  organizeSelected() {
-    const items = this.selectedRegularItems();
+  organizeSelected(selection) {
+    const items = this.selectedRegularItems(selection);
     if (items.length !== 1) {
       this.alert("请选中一篇文献（其下需有子笔记或 PDF 标注）。");
       return;
@@ -386,8 +321,8 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
     this.openResultWindow("organize", items[0].id, null);
   }
 
-  compareSelected() {
-    const items = this.selectedRegularItems();
+  compareSelected(selection, deep = false) {
+    const items = deep ? this.selectedDeepItems(selection) : this.selectedRegularItems(selection);
     if (items.length < 2) {
       this.alert("请至少选中两篇文献（按住 Cmd/Ctrl 或 Shift 多选）。");
       return;
@@ -396,25 +331,36 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
       this.alert("一次最多对比 15 篇文献，请减少选择。");
       return;
     }
-    this.openResultWindow("compare", null, null, { ids: items.map((i) => i.id) });
+    this.openResultWindow("compare", null, null, { deep, ids: items.map((i) => i.id) });
   }
 
-  openQaSelected() {
-    const items = this.selectedTargetItems();
+  openQaSelected(selection, tabID) {
+    const items = this.selectedTargetItems(selection);
     if (!items.length) {
       this.alert("请先在文献库中选中一篇文献。");
       return;
     }
-    this.openQaWindow(items[0].id);
+    const itemID = items[0].id;
+    const panel = this.sidebar.show(tabID, itemID);
+    if (panel) {
+      panel.focus();
+    } else {
+      this.openQaWindow(itemID);
+    }
   }
 
   openQaWindow(itemID, extra) {
-    this.registerChrome(); // 确保 chrome 资源已注册（幂等重注册）
+    this.registerChrome();
     const name = "zoterodeepseek-qa-" + itemID;
-    if (!Zotero.DeepSeek._windowArgs) {
-      Zotero.DeepSeek._windowArgs = new Map();
+    const existing = Services.ww.getWindowByName(name, null);
+    if (existing && !existing.closed) {
+      existing.focus();
+      if (extra?.initialQuestion) {
+        existing.__zdsSend?.(extra.initialQuestion);
+      }
+      return;
     }
-    Zotero.DeepSeek._windowArgs.set(name, Object.assign({ itemID: itemID }, extra || {}));
+    this._windowArgs.set(name, { itemID, ...extra });
     try {
       Services.ww.openWindow(
         null,
@@ -428,92 +374,88 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
     }
   }
 
-  // 把问题发送到指定条目的问答窗口（存在则聚焦发送，不存在则打开并自动提问）
-  sendToQaWindow(itemID, question) {
-    const name = "zoterodeepseek-qa-" + itemID;
-    try {
-      const enumerator = Services.wm.getEnumerator("");
-      while (enumerator.hasMoreElements()) {
-        const win = enumerator.getNext();
-        try {
-          if (win.name === name && typeof win.__zdsSend === "function") {
-            win.focus();
-            win.__zdsSend(question);
-            return;
-          }
-        } catch (e) {}
-      }
-    } catch (e) {}
-    this.openQaWindow(itemID, { initialQuestion: question });
+  sendToQaWindow(itemID, question, tabID) {
+    const panel = this.sidebar.show(tabID, itemID);
+    if (panel) {
+      panel.send(question);
+    } else {
+      this.openQaWindow(itemID, { initialQuestion: question });
+    }
   }
 
-  // 论文问答：history 为窗口维护的对话历史（不含论文块），
-  // 论文全文只注入到第一条用户消息，后续轮次复用上下文缓存
-  async runQa({ itemID, history, onProgress }) {
-    const say = (m) => {
-      try {
-        if (onProgress) {
-          onProgress(m);
+  // 在读取文献之前确定本次任务的服务，避免异步提取期间切换配置导致误发。
+  task(mode, profileID) {
+    const id = profileID || this.templates.profileID(mode) || this.api.activeProfileID();
+    const profile = this.api.profileInfo(id);
+    let total = null;
+    const extra = this.templates.instruction(mode);
+    const lang = profile.answerLang || "zh";
+    const system = (base, source) => [
+      base,
+      extra && (lang === "en" ? "Additional preference, preserving output format and citation rules:\n" :
+        "用户补充要求（保留任务规定的输出格式和引用要求）\n") + extra,
+      source && this.sources.instruction(source, lang, mode),
+    ].filter(Boolean).join("\n\n");
+    return {
+      lang, id, profile, modelLabel: profile.label, system,
+      usage: () => total,
+      chat: options => {
+        if (this.api.profileInfo(id).model !== profile.model) {
+          throw new Error("任务执行期间模型已更改，请重新开始。");
         }
-      } catch (e) {}
+        return this.api.chat({
+          ...options, profileID: id, expectedBase: profile.baseUrl,
+          taskMode: mode, onUsage: record => { total = this.usage.combine(total ? [total, record] : [record]); },
+          maxTokens: Math.min(options.maxTokens || Infinity, profile.maxTokens || 4096),
+        });
+      },
     };
-    const lang = this.api.getPref("answerLang", "zh");
+  }
 
-    if (!this._qaContexts) {
-      this._qaContexts = new Map();
+  async runQa({ itemID, history, onProgress, onDelta, signal, profileID, semantic }) {
+    const item = Zotero.Items.get(itemID);
+    if (!item) throw new Error("未找到该文献条目，可能已被删除。");
+    const task = this.task("qa", profileID);
+    const timeoutMs = Number(this.api.getPref("fulltextTimeout", 20)) * 1000;
+    onProgress?.("正在读取 PDF 与页码…");
+    let source = await this.sources.read(item, semantic ? "full" : "qa", timeoutMs, signal, history.at(-1).content);
+    if (signal?.aborted) return;
+    if (semantic) source = await DeepSeekSemantic.search(source, history, { task, signal, onProgress });
+    if (history.at(-1)?.selection) {
+      source = await DeepSeekReading.withSelection(this, item, source, history.at(-1).selection, timeoutMs, signal);
     }
-    let ctx = this._qaContexts.get(itemID);
-    if (!ctx) {
-      let item;
-      try {
-        item = Zotero.Items.get(itemID);
-      } catch (e) {
-        throw new Error("未找到该文献条目，可能已被删除。");
-      }
-      say("正在加载论文全文（首次约 10~20 秒，之后复用缓存）…");
-      const timeoutMs = parseInt(this.api.getPref("fulltextTimeout", "20"), 10) * 1000;
-      const { meta, fulltext } = await this.extract.buildItemPayload(item, "qa", timeoutMs);
-      ctx = { meta, fulltext };
-      this._qaContexts.set(itemID, ctx);
-    }
-
-    const paperBlock = this.prompts.qaPaperBlock(ctx.meta, ctx.fulltext);
-    const apiMessages = [{ role: "system", content: this.prompts.qaSystem(lang) }];
-    const hist = (history && history.length ? history : [{ role: "user", content: "请概括这篇论文" }]);
-    apiMessages.push({
-      role: "user",
-      content: paperBlock + "\n\n请先阅读以上论文内容。\n\n问题：" + (hist[0].content || ""),
+    if (signal?.aborted) return;
+    const paper = this.prompts.qaPaperBlock(source.meta, source.fulltext);
+    // 已保存的依据片段只供本地定位。换模型时不会重发旧的引文、密钥或模型配置。
+    const recent = history.slice(-41).map(({ role, content }) => ({
+      role, content: role === "assistant" ? this.citations.expand(content).replace(/\[P\d+\.\d+\]/g, "") : content,
+    }));
+    recent[0].content = paper + "\n\n请先阅读以上论文内容。\n\n问题：" + recent[0].content;
+    onProgress?.(source.sourceLabel + " · 正在生成回答…");
+    const answer = await task.chat({
+      messages: [{ role: "system", content: task.system(this.prompts.qaSystem(task.lang), source) }, ...recent],
+      signal, onDelta, timeoutMs: 180000,
     });
-    for (let i = 1; i < hist.length; i++) {
-      apiMessages.push(hist[i]);
-    }
-    // 防超长：保留系统提示 + 论文块首条 + 最近 40 条
-    if (apiMessages.length > 42) {
-      apiMessages.splice(2, apiMessages.length - 42);
-    }
-
-    say("正在生成回答…");
-    const answer = await this.api.chat({
-      messages: apiMessages,
-      temperature: 0.3,
-      maxTokens: 2048,
-      timeoutMs: 180000,
-      onProgress: (bytes) => say("正在生成…（已接收 " + (bytes / 1024).toFixed(0) + " KB）"),
-    });
-    return { answer };
+    return {
+      answer, modelLabel: task.modelLabel, sourceLabel: source.sourceLabel, usage: task.usage(),
+      citations: this.citations.collect(answer, source),
+    };
   }
 
   openResultWindow(mode, itemID, text, extra) {
-    this.registerChrome(); // 确保 chrome 资源已注册（幂等重注册）
+    this.registerChrome();
     // Firefox 140 的 openWindow 第 5 个参数不接受 JS 字符串（会抛
     // NS_ERROR_XPC_BAD_CONVERT_JS），改用窗口名 + 全局 Map 传参
     const name = itemID
       ? "zoterodeepseek-result-" + itemID + "-" + mode
-      : "zoterodeepseek-" + mode + "-" + Date.now();
-    if (!Zotero.DeepSeek._windowArgs) {
-      Zotero.DeepSeek._windowArgs = new Map();
+      : "zoterodeepseek-" + mode + "-" + Date.now() + (extra?.deep ? "-deep" : "");
+    const existing = Services.ww.getWindowByName(name, null);
+    if (existing && !existing.closed) {
+      existing.__zdsShowDepth?.(!!extra?.deep);
+      existing.focus();
+      return;
     }
-    Zotero.DeepSeek._windowArgs.set(
+    this._windowArgs.set(
       name,
       Object.assign({ mode: mode, itemID: itemID || null, text: text || "" }, extra || {})
     );
@@ -530,13 +472,20 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
     }
   }
 
-  openPrefs() {
-    this.registerChrome(); // 确保 chrome 资源已注册（幂等重注册）
+  openPrefs(page = "models") {
+    this.registerChrome();
+    this._prefsPage = page;
+    const existing = Services.ww.getWindowByName("zoterodeepseek-prefs", null);
+    if (existing && !existing.closed) {
+      existing.__zdsShowPage?.(page);
+      existing.focus();
+      return;
+    }
     Services.ww.openWindow(
       null,
       "chrome://zdsfinal/content/windows/prefs.xhtml",
       "zoterodeepseek-prefs",
-      "chrome,alwaysRaised,centerscreen,resizable=yes,width=600,height=640",
+      "chrome,alwaysRaised,centerscreen,resizable=yes,width=790,height=690",
       null
     );
   }
@@ -559,7 +508,76 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
 
   /* ================= 核心分析 ================= */
 
-  async runAnalysis({ mode, itemID, text, ids, onProgress }) {
+  // 准备阶段只在本地读取与分组。确认前不向模型发送文献。
+  async prepareDeep({ mode, itemID, ids, signal, onProgress }) {
+    const targets = mode === "summary" ? [itemID] : ids;
+    if (mode !== "summary" && (mode !== "compare" || !targets || targets.length < 2 || targets.length > 15)) {
+      throw new Error("请选择 2 至 15 篇文献进行全文深度对比。");
+    }
+    const task = this.task(mode);
+    const papers = [];
+    const timeout = Number(this.api.getPref("fulltextTimeout", 20)) * 1000;
+    for (const [i, id] of targets.entries()) {
+      if (signal?.aborted) throw new Error("已停止准备。");
+      const item = Zotero.Items.get(id);
+      if (!item || item.deleted) throw new Error("未找到第 " + (i + 1) + " 篇文献。");
+      const title = this.extract.paperItem(item).getField("title") || "文献 " + (i + 1);
+      onProgress?.("本地读取 " + (i + 1) + "/" + targets.length + " · " + title);
+      const paper = await this.sources.read(item, "full", timeout, signal);
+      if (signal?.aborted) throw new Error("已停止准备。");
+      if (!paper.blocks.length) {
+        throw new Error("《" + title + "》缺少可按页读取的正文。请检查本地 PDF、文本层和提取时间，或使用快速模式。");
+      }
+      const pdf = Zotero.Items.get(paper.sourceID);
+      paper.sourceLabel += pdf.attachmentFilename ? " · " + pdf.attachmentFilename : "";
+      papers.push(paper);
+    }
+    const plan = DeepSeekDeep.plan(mode, papers);
+    return { ...plan, profileID: task.id, model: task.profile.model, baseUrl: task.profile.baseUrl,
+      modelLabel: task.modelLabel + " · " + new URL(task.profile.baseUrl).host };
+  }
+
+  async runDeep(plan, task, { mode, signal, onProgress, onDelta }) {
+    if (plan.mode !== mode || plan.profileID !== task.id || plan.model !== task.profile.model ||
+        plan.baseUrl !== task.profile.baseUrl) {
+      throw new Error("任务设置已更改，请重新预览后再开始。");
+    }
+    const { papers } = plan;
+    for (const paper of papers) {
+      const pdf = Zotero.Items.get(paper.sourceID);
+      if (!pdf || pdf.deleted || this.sources.keyOf(pdf) !== paper.key ||
+          (paper.stamp && paper.stamp !== await pdf.attachmentModificationTime)) {
+        throw new Error("PDF 已更改，请重新读取文献。");
+      }
+    }
+    const started = Date.now();
+    const { result, sections } = await DeepSeekDeep.run(plan, { task, signal, onProgress, onDelta });
+    const multi = mode === "compare";
+    const content = JSON.stringify([result, sections]);
+    return {
+      kind: mode, result, sections, modelLabel: task.modelLabel, elapsedMs: Date.now() - started,
+      meta: multi ? { compareCount: papers.length, titles: papers.map(p => p.meta.title) } : papers[0].meta,
+      fulltextChars: papers.reduce((n, p) => n + p.fulltext.length, 0),
+      sourceID: multi ? papers.map(p => p.sourceID) : papers[0].sourceID,
+      sourceLabel: (multi ? "全文深度对比" : "分章节总结") + " · " + sections.length + " 节 · " + plan.requestCount + " 次请求",
+      citations: papers.flatMap((paper, i) => this.citations.collect(content, paper, multi ? "D" + (i + 1) : "")),
+    };
+  }
+
+  async runAnalysis(options) {
+    const task = this.task(options.mode);
+    const payload = options.deepPlan
+      ? await this.runDeep(options.deepPlan, task, options)
+      : await this.runQuick(options, task);
+    return { ...payload, usage: task.usage() };
+  }
+
+  async runQuick({ mode, itemID, text, ids, onProgress, onDelta, signal }, task) {
+    const { lang, modelLabel } = task;
+    let source;
+    const chat = options => task.chat({
+      ...options, system: task.system(options.system, source), onDelta, signal,
+    });
     const extraIds = ids || null;
     const say = (msg) => {
       try {
@@ -568,13 +586,12 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
         }
       } catch (e) {}
     };
-    const lang = this.api.getPref("answerLang", "zh");
 
     // 划词翻译
     if (mode === "translate") {
-      say("正在调用 DeepSeek（" + this.api.getPref("model", "deepseek-chat") + "）翻译…");
+      say("正在使用 " + modelLabel + " 翻译…");
       const t0 = Date.now();
-      const translation = await this.api.chat({
+      const translation = await chat({
         system: this.prompts.translateSystem(),
         user: this.prompts.translateUser(text),
         temperature: 0.2,
@@ -583,7 +600,7 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
         onProgress: (bytes) => say("正在翻译…（已接收 " + (bytes / 1024).toFixed(0) + " KB）"),
       });
       return {
-        kind: "translate",
+        kind: "translate", modelLabel, sourceLabel: "选中文字",
         meta: {},
         fulltextChars: 0,
         elapsedMs: Date.now() - t0,
@@ -605,9 +622,9 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
         throw new Error("该文献没有可整理的子笔记或 PDF 标注。");
       }
       const { meta: metaO } = await this.extract.buildItemPayload(itemO, "meta");
-      say("已收集材料，正在调用 DeepSeek 整理…");
+      say("已收集材料，正在整理…");
       const t0o = Date.now();
-      const contentO = await this.api.chat({
+      const contentO = await chat({
         system: this.prompts.organizeSystem(lang),
         user: this.prompts.organizeUser(metaO, notesText, annotationsText, lang),
         maxTokens: 4000,
@@ -615,7 +632,7 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
         onProgress: (bytes) => say("正在生成…（已接收 " + (bytes / 1024).toFixed(0) + " KB）"),
       });
       return {
-        kind: "organize",
+        kind: "organize", modelLabel, sourceLabel: "阅读笔记与标注",
         meta: metaO,
         fulltextChars: 0,
         elapsedMs: Date.now() - t0o,
@@ -644,9 +661,9 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
       if (entries.length < 2) {
         throw new Error("有效的文献条目不足两篇。");
       }
-      say("已读取 " + entries.length + " 篇文献，正在调用 DeepSeek 生成对比表…");
+      say("已读取 " + entries.length + " 篇文献，正在生成对比表…");
       const t0c = Date.now();
-      const content = await this.api.chat({
+      const content = await chat({
         system: this.prompts.compareSystem(lang),
         user: this.prompts.compareUser(entries, lang),
         jsonMode: true,
@@ -659,7 +676,7 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
         result = { invalid: true, raw: content };
       }
       return {
-        kind: "compare",
+        kind: "compare", modelLabel, sourceLabel: "摘要与元数据",
         meta: {
           compareCount: entries.length,
           titles: entries.map((e) => e.meta.title),
@@ -679,11 +696,12 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
 
     say("正在读取文献全文…");
     const fulltextTimeout = parseInt(this.api.getPref("fulltextTimeout", "20"), 10);
-    const { meta, fulltext } = await this.extract.buildItemPayload(item, mode, fulltextTimeout * 1000);
+    source = await this.sources.read(item, mode, fulltextTimeout * 1000, signal);
+    const { meta, fulltext } = source;
     if (fulltext) {
-      say("已获取全文约 " + fulltext.length.toLocaleString() + " 字符，正在调用 DeepSeek…");
+      say("已获取全文约 " + fulltext.length.toLocaleString() + " 字符，正在分析…");
     } else {
-      say("未获取全文（将基于元数据与摘要分析），正在调用 DeepSeek…");
+      say(source.sourceLabel + " · 正在分析…");
     }
 
     // 模型边生成边返回，实时显示接收进度（提升等待体验）
@@ -695,7 +713,7 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
     let content = "";
     switch (mode) {
       case "summary":
-        content = await this.api.chat({
+        content = await chat({
           system: this.prompts.summarizeSystem(lang),
           user: this.prompts.summarizeUser(meta, fulltext, lang),
           jsonMode: true,
@@ -704,7 +722,7 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
         });
         break;
       case "innovations":
-        content = await this.api.chat({
+        content = await chat({
           system: this.prompts.innovationsSystem(lang),
           user: this.prompts.innovationsUser(meta, fulltext, lang),
           timeoutMs: 300000,
@@ -712,7 +730,7 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
         });
         break;
       case "methods":
-        content = await this.api.chat({
+        content = await chat({
           system: this.prompts.methodsSystem(lang),
           user: this.prompts.methodsUser(meta, fulltext, lang),
           timeoutMs: 300000,
@@ -734,7 +752,10 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
     }
 
     return {
-      kind: mode,
+      kind: mode, modelLabel,
+      sourceLabel: source.sourceLabel,
+      sourceID: source.sourceID,
+      citations: this.citations.collect(content, source),
       meta,
       fulltextChars: fulltext.length,
       elapsedMs: Date.now() - t0,
