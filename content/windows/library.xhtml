@@ -23,7 +23,7 @@
       <button id="range-open" aria-haspopup="dialog" aria-expanded="false"><span>选择检索范围</span></button>
       <select id="scope" hidden="hidden" aria-label="选择检索范围"></select>
     </div>
-    <button id="btn-filter" aria-label="筛选" title="筛选文献、设置篇数或分析筛选后全部" aria-expanded="false" aria-controls="filters">
+    <button id="btn-filter" aria-label="筛选" aria-haspopup="dialog" title="筛选文献、设置篇数或分析筛选后全部" aria-expanded="false" aria-controls="filters">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>
       <span>筛选</span>
     </button>
@@ -43,7 +43,15 @@
     </nav>
     <progress id="progress" hidden="hidden" aria-label="本地检索进度"></progress>
   </header>
-  <section id="filters" hidden="hidden" aria-label="高级筛选">
+  <section id="filters" hidden="hidden" aria-label="筛选文献" role="dialog">
+    <header>
+      <h2>筛选文献</h2>
+      <output id="filter-tally" aria-live="polite" aria-label="筛选结果"></output>
+      <button id="filter-close" aria-label="收起筛选" title="收起筛选">×</button>
+    </header>
+    <div id="filter-fields">
+      <div class="filter-basics">
+      <div class="filter-row filter-limit">
     <label id="limit-set">篇数上限 <select id="limit" aria-label="检索篇数" title="按相关性选取候选，或分析筛选后的全部文献">
       <option value="5">5 篇</option><option value="10">10 篇</option><option value="12" selected="selected">12 篇</option>
       <option value="20">20 篇</option><option value="50">50 篇</option>
@@ -51,21 +59,37 @@
       <option value="0">筛选后全部</option>
     </select></label>
     <label id="custom-count" hidden="hidden"><input id="custom-limit" type="number" step="1" min="1" max="2147483647" required="required" placeholder="输入上限" aria-label="自定义篇数上限"/> 篇</label>
-    <input id="from" inputmode="numeric" maxlength="4" placeholder="起始年" aria-label="起始年"/>
-    <input id="to" inputmode="numeric" maxlength="4" placeholder="结束年" aria-label="结束年"/>
-    <input id="creators" placeholder="作者" aria-label="作者"/>
-    <input id="publicationTitle" placeholder="期刊或出版物" aria-label="期刊或出版物"/>
-    <input id="tags" placeholder="标签" aria-label="标签"/>
-    <button id="btn-reset">重置筛选</button>
-    <button id="btn-discover" type="button" title="描述课题，从当前筛选结果中找相关文献">AI 选文</button>
-    <div class="filter-row filter-keywords" role="group" aria-label="标题与摘要关键词">
-      <span>标题与摘要</span>
-      <label>全部包含<input id="keywordsAll" placeholder="如 城市，降温" aria-label="标题或摘要须含全部关键词"/></label>
-      <label>包含任一<input id="keywordsAny" placeholder="如 行道树，屋顶绿化" aria-label="标题或摘要含任一关键词"/></label>
-      <label>排除<input id="keywordsNot" placeholder="如 review，综述" aria-label="标题或摘要排除关键词"/></label>
-      <span>多个词用逗号分隔</span>
-    </div>
-    <div class="filter-row">
+      </div>
+      <div class="filter-row">
+        <label for="added">导入时间</label>
+        <div class="added-fields">
+          <select id="added" aria-label="导入时间" title="按加入 Zotero 的时间筛选，与出版年份无关">
+            <option value="">全部导入时间</option><option value="today">今天导入</option>
+            <option value="7">近 7 天</option><option value="30">近 30 天</option>
+            <option value="last">最近 N 篇</option><option value="custom">指定日期</option>
+          </select>
+          <label hidden="hidden" class="added-count">最近 <input id="addedCount" type="number" min="1" step="1" placeholder="篇数" aria-label="最近导入篇数"/> 篇</label>
+          <div hidden="hidden" class="added-dates">
+            <input id="addedFrom" type="date" aria-label="导入起始日期"/> 至 <input id="addedTo" type="date" aria-label="导入结束日期"/>
+          </div>
+        </div>
+      </div>
+      </div>
+      <div class="filter-group">
+        <div class="filter-row"><strong>标题与摘要</strong><small>多个词用逗号分隔</small></div>
+        <div class="filter-grid">
+          <label>全部包含<input id="keywordsAll" placeholder="如 城市，降温" aria-label="标题或摘要须含全部关键词"/></label>
+          <label>包含任一<input id="keywordsAny" placeholder="如 行道树，屋顶绿化" aria-label="标题或摘要含任一关键词"/></label>
+          <label>排除<input id="keywordsNot" placeholder="如 review，综述" aria-label="标题或摘要排除关键词"/></label>
+        </div>
+      </div>
+      <div class="filter-group">
+        <div class="filter-row"><strong>文献信息</strong></div>
+        <div class="filter-grid">
+          <div class="filter-years"><input id="from" inputmode="numeric" maxlength="4" placeholder="出版年" aria-label="起始年"/> 至 <input id="to" inputmode="numeric" maxlength="4" placeholder="结束年" aria-label="结束年"/></div>
+          <input id="creators" placeholder="作者" aria-label="作者"/>
+          <input id="publicationTitle" placeholder="期刊或出版物" aria-label="期刊或出版物"/>
+          <input id="tags" placeholder="标签" aria-label="标签"/>
       <select id="itemType" aria-label="文献类型"><option value="">全部文献类型</option></select>
       <select id="hasPDF" aria-label="PDF 附件" title="按条目是否含 PDF 附件筛选，附件可能尚未下载">
         <option value="">PDF 不限</option><option value="yes">有 PDF 附件</option><option value="no">无 PDF 附件</option>
@@ -78,8 +102,14 @@
         <option value="未读">未读</option><option value="精读">精读</option>
         <option value="已总结">已总结</option><option value="待复查">待复查</option>
       </select>
-      <output id="filter-tally" aria-live="polite" aria-label="筛选结果"></output>
+        </div>
+      </div>
     </div>
+    <footer>
+      <button id="btn-reset">重置筛选</button>
+      <button id="btn-discover" type="button" title="描述课题，从当前筛选结果中找相关文献">AI 选文</button>
+      <button id="filter-done">完成</button>
+    </footer>
   </section>
   <main id="workspace">
     <aside id="projects" aria-label="科研项目" hidden="hidden"></aside>
@@ -244,6 +274,24 @@
       <button id="ds-close" aria-label="关闭选文" title="关闭选文">×</button>
     </header>
     <section class="ds-form">
+      <div class="ds-line ds-target">
+        <label for="ds-project">目标项目</label>
+        <select id="ds-project" aria-label="目标项目"></select>
+        <label for="ds-added">导入时间</label>
+        <div class="added-fields">
+          <select id="ds-added" aria-label="导入时间" title="按加入 Zotero 的时间筛选，与出版年份无关">
+            <option value="">全部导入时间</option><option value="today">今天导入</option>
+            <option value="7">近 7 天</option><option value="30">近 30 天</option>
+            <option value="last">最近 N 篇</option><option value="custom">指定日期</option>
+          </select>
+          <label hidden="hidden" class="added-count">最近 <input id="ds-addedCount" type="number" min="1" step="1" placeholder="篇数" aria-label="最近导入篇数"/> 篇</label>
+          <div hidden="hidden" class="added-dates">
+            <input id="ds-addedFrom" type="date" aria-label="导入起始日期"/> 至 <input id="ds-addedTo" type="date" aria-label="导入结束日期"/>
+          </div>
+        </div>
+        <label id="ds-skip-label"><input id="ds-skip" type="checkbox"/>跳过项目已有文献</label>
+        <label id="ds-seed-label" title="仅在本机参考项目内已有论文的标题词"><input id="ds-seed" type="checkbox"/>参考项目主题</label>
+      </div>
       <div class="ds-line">
         <textarea id="ds-query" rows="2" maxlength="3000" aria-label="描述研究方向" placeholder="用自己的话描述课题。例如，我想了解城市绿地能否缓解夏季高温，优先找有实地测量的研究。"></textarea>
         <button id="ds-rank" class="ds-primary">本机找文献</button>
@@ -281,7 +329,6 @@
       <div class="ds-line">
         <span id="ds-total"></span><button id="ds-use" title="临时切换问答范围，不修改项目">用于问答</button>
         <span class="ds-space"></span>
-        <select id="ds-project" aria-label="目标项目"></select>
         <input id="ds-name" placeholder="填写新项目名称" aria-label="新项目名称" maxlength="80"/>
         <button id="ds-add" class="ds-primary">加入项目</button>
       </div>

@@ -254,25 +254,17 @@ h1 svg { width: 23px; height: 23px; color: var(--blue); }
 .source-meta .match { margin-left: auto; font-size: 11px; color: var(--blue); }
 
 /* 研究工具、可调侧栏与证据选择 */
-body { grid-template-rows: auto auto minmax(0,1fr); grid-template-columns:minmax(0,1fr); }
-#workspace { grid-row: 3; }
-#filters, #pick, #policy, #history-edit, .pick-line, #panel footer {
+body { grid-template-columns:minmax(0,1fr); }
+#pick, #policy, #history-edit, .pick-line, #panel footer {
   display:flex; align-items:center; gap:6px;
-}
-#filters {
-  flex-wrap:wrap; min-width:0; background:var(--bar); padding:6px 20px; border-bottom:1px solid var(--edge);
 }
 #btn-filter[aria-expanded=true], #btn-filter.active,
 #history-edit button:hover:enabled, #pick button:hover:enabled { color:var(--blue);background-color:var(--tint); }
 #limit { background-color:var(--page); border:1px solid var(--edge); padding-block:4px; }
-#filters { background:var(--page); padding-block:9px; }
 #filters input,#panel input:not([type=checkbox]),#panel select {
   font:inherit; font-size:13px; border:1px solid var(--edge); border-radius:7px; color:var(--ink); background-color:var(--page);
   min-width:0; padding:7px 9px;
 }
-#filters input { width:165px; flex:1; min-width:90px; }
-#filters #from, #filters #to { max-width:95px; min-width:66px; }
-#filters button,#btn-reset { color:var(--blue); }
 #policy { margin-top:10px; justify-content:center; gap:12px; }
 #policy label, #panel label.check { display:flex; align-items:center; gap:5px; font-size:12px; white-space:nowrap; color:var(--muted); }
 #policy input, #panel input[type=checkbox], .pick-line input { accent-color: var(--accent); margin:0; cursor:pointer; }
@@ -332,21 +324,3 @@ body { grid-template-rows: auto auto minmax(0,1fr); grid-template-columns:minmax
 .supplement { margin-top:6px; }
 .source-meta { flex-wrap:wrap; }
 .source-meta .score { font-variant-numeric:tabular-nums; color:var(--muted); }
-
-/* 筛选区内的附加条件在窄窗换行，保留原有工具栏高度。 */
-#filters .filter-row {
-  display:flex; flex:1 0 100%; align-items:center; flex-wrap:wrap; gap:7px;
-  min-width:0; font-size:13px; color:var(--muted);
-}
-#filters .filter-keywords label { display:flex; align-items:center; gap:6px; flex:1 1 170px; }
-#filters .filter-keywords input { width:0; }
-#filters .filter-row select { color:var(--ink); border:1px solid var(--edge); padding-block:5px; }
-#filters .filter-row select:has(option:checked:not([value=""])) { color:var(--blue); background-color:var(--tint); }
-#filters #btn-discover { background:var(--tint); font-weight:600; }
-#filters #btn-discover:hover:enabled { color:white; background:var(--accent); }
-#filter-tally { margin-left:auto; font-variant-numeric:tabular-nums; }
-#filter-tally.error { color:var(--red); }
-@media (max-width:900px) {
-  #filters .filter-keywords span:last-child { width:100%; font-size:12px; }
-  #filters .filter-keywords label { flex-basis:155px; }
-}

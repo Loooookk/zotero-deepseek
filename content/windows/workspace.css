@@ -9,7 +9,6 @@
 #bar nav { gap: 4px; }
 #btn-tools:after { content: ""; margin-top: 4px; margin-left: 1px; border:4px solid transparent; border-top-color:currentColor; }
 #limit-set { display:flex; gap:7px; align-items:center; color:var(--muted); font-size:13px; }
-#filters { max-height:30vh;overflow:auto; }
 #custom-count, #source-pages, #source-pages label { display:flex; gap:6px; align-items:center; color:var(--muted); font-size:13px; }
 #filters #custom-limit { min-width:75px; width:96px; }
 #custom-limit:invalid { border-color:var(--red); }
@@ -98,4 +97,54 @@
   #bar button { padding-inline:5px; }
   #research-bar footer button {font-size:12px;}
   #research-bar footer svg {display:none;}
+}
+
+/* 浮层脱离主窗口网格，展开时保留来源和输入框的原有位置。 */
+#filters {
+  position:fixed; z-index:40; display:flex; flex-direction:column; margin:0;
+  width:min(485px, calc(100vw - 20px)); min-width:0; overflow:hidden;
+  border:1px solid var(--edge); border-radius:13px; background:var(--page);
+  box-shadow:0 10px 36px rgba(12,28,55,.18); font-size:13px;
+}
+#filters header, #filters footer, #filters .filter-row, .added-fields, .added-count, .added-dates, .filter-years {
+  display:flex; gap:8px; align-items:center; min-width:0;
+}
+#filters header, #filters footer { padding:10px 16px; flex:none; }
+#filters header { border-bottom:1px solid var(--rule); }
+#filters h2 { font-size:15px; }
+#filter-tally { color:var(--blue); margin-left:auto; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+#filter-tally.error { color:var(--red); }
+#filter-close { font-size:19px; padding:0 5px; }
+#filter-fields { padding:12px 16px; min-height:0; overflow:auto; overscroll-behavior:contain; }
+#filters .filter-row { flex-wrap:wrap; }
+#filters .filter-basics { display:flex; gap:9px 25px; flex-wrap:wrap; justify-content:space-between; }
+#filters .filter-row > label { color:var(--muted); }
+#filters .filter-row > label[for=added] { min-width:52px; }
+#filters .filter-group { border-top:1px solid var(--rule); padding-top:10px; margin-top:11px; }
+#filters .filter-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 10px; margin-top:8px; }
+#filters .filter-grid label { display:grid; gap:4px; color:var(--muted); font-size:12px; }
+#filters .filter-grid:has(#keywordsAll) { grid-template-columns:repeat(3,minmax(0,1fr)); }
+#filters small { color:var(--muted); font-size:12px; margin-left:auto; }
+#filters .filter-grid input { width:100%; min-width:0; }
+#filters .filter-years input { flex:1; }
+#filters select, #discovery .added-fields select { border:1px solid var(--edge); padding-block:6px; }
+#filters .filter-grid select:has(option:checked:not([value=""])), .added-fields select:has(option:checked:not([value=""])) { color:var(--blue); background-color:var(--tint); }
+.added-fields { flex-wrap:wrap; }
+.added-dates { flex-wrap:wrap; }
+#filters .added-count input, #discovery .added-count input { width:86px; flex:none; }
+#filters .added-dates input, #discovery .added-dates input { min-width:0; flex:none; width:145px; font-size:12px; padding:5px; }
+#filters footer { justify-content:flex-end; border-top:1px solid var(--rule); }
+#btn-reset { margin-right:auto; }
+#btn-discover { color:var(--blue); background:var(--tint); }
+#filter-done { background:var(--accent); color:white; padding-inline:17px; }
+#filter-done:hover:enabled { filter:brightness(1.09); }
+#discovery .ds-target { font-size:12px; flex-wrap:wrap; color:var(--muted); gap:6px 10px; }
+#discovery .ds-target label { display:flex; align-items:center; gap:5px; white-space:nowrap; }
+#discovery .ds-target select { background-color:var(--page); padding-block:6px; }
+#discovery .ds-target .added-fields { display:contents; }
+#discovery #ds-project { max-width:180px; color:var(--ink); }
+@media (max-width:480px) {
+  #filters .filter-grid:has(#keywordsAll) { grid-template-columns:1fr; }
+  #filters .filter-grid label { display:flex; align-items:center; min-width:0; white-space:nowrap; }
+  #filters .filter-grid label input { flex:1; }
 }

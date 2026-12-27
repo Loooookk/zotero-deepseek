@@ -181,8 +181,16 @@ var DeepSeekLibrary = class DeepSeekLibrary {
     });
   }
 
-  async papers(config, scope, signal, subset) {
-    const items = await this.items(config, scope, signal, subset);
+  async papers(config, scope, signal, subset, recentOnly) {
+    let items = await this.items(config, scope, signal, subset);
+    const eligible = item => item && !item.deleted && item.libraryID === config.libraryID &&
+      (item.isRegularItem() || item.isPDFAttachment());
+    // 全库只按最近 N 篇校验时，所有顶层文献参与排序，只读取入选文献的完整题录和附件。
+    if (recentOnly && scope === "library") {
+      const rows = items.filter(item => eligible(item) && !item.parentItemID)
+        .map(item => ({ item, itemID: item.id, dateAdded: item.dateAdded }));
+      items = this.filter(rows, recentOnly).map(row => row.item);
+    }
     const papers = new Map();
     let last = Date.now();
     for (const item of items) {
@@ -192,8 +200,7 @@ var DeepSeekLibrary = class DeepSeekLibrary {
         this.check(signal);
         last = Date.now();
       }
-      if (!item || item.deleted || item.libraryID !== config.libraryID ||
-          (!item.isRegularItem() && !item.isPDFAttachment())) continue;
+      if (!eligible(item)) continue;
       const parent = this.plugin.extract.paperItem(item);
       if (!parent || parent.deleted || parent.libraryID !== config.libraryID ||
           (item.parentItemID && item.parentItemID !== parent.id)) continue;
@@ -201,7 +208,7 @@ var DeepSeekLibrary = class DeepSeekLibrary {
       if (!paper) {
         const { meta } = await this.plugin.extract.buildItemPayload(parent, "meta");
         paper = { ...meta, title: meta.title || "未命名文献", itemID: parent.id, libraryID: parent.libraryID,
-          key: parent.key, pdfIDs: [] };
+          key: parent.key, dateAdded: parent.dateAdded, pdfIDs: [] };
         papers.set(parent.id, paper);
       }
       const ids = item.isPDFAttachment() ? [item.id] : item.getAttachments();
@@ -285,12 +292,54 @@ var DeepSeekLibrary = class DeepSeekLibrary {
   // 界面与研究任务快照共享字段，续跑前仍按原来的条件校验。
   get filterFields() {
     return ["from", "to", "creators", "publicationTitle", "tags", "keywordsAll", "keywordsAny",
-      "keywordsNot", "itemType", "hasPDF", "hasAbstract", "readingStatus"];
+      "keywordsNot", "itemType", "hasPDF", "hasAbstract", "readingStatus",
+      "added", "addedFrom", "addedTo", "addedCount"];
+  }
+
+  // Zotero 的 dateAdded 是 UTC SQL 时间。不能直接交给按本地时间解析的 Date 构造函数。
+  addedTime(value) {
+    if (typeof value?.getTime === "function") return value.getTime();
+    const parts = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d\d:\d\d(?::\d\d(?:\.\d+)?)?)(Z|[+-]\d\d:?\d\d)?)?$/.exec(value || "");
+    if (!parts) return NaN;
+    const stamp = Date.parse(parts[1] + "T" + (parts[2] || "00:00:00") + (parts[3] || "Z"));
+    if (!Number.isFinite(stamp)) return NaN;
+    if ((!parts[3] || parts[3] === "Z") && new Date(stamp).toISOString().slice(0, 10) !== parts[1]) return NaN;
+    return stamp;
+  }
+
+  addedRange({ added, addedFrom, addedTo, addedCount }) {
+    if (!added) return null;
+    if (added === "last") {
+      const count = Number(addedCount);
+      if (!/^\d+$/.test(addedCount) || !Number.isSafeInteger(count) || count < 1) {
+        throw new Error("请为最近导入的篇数填写正整数。");
+      }
+      return { count };
+    }
+    // 按本机日历日计算含首尾的区间，跨夏令时不假定每天都是 24 小时。
+    const midnight = (date, offset) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + offset).getTime();
+    if (added === "custom") {
+      if (!addedFrom && !addedTo) throw new Error("请至少填写一个导入日期。");
+      const day = value => {
+        if (!/^\d{4}-\d\d-\d\d$/.test(value) || !Number.isFinite(this.addedTime(value))) {
+          throw new Error("请检查导入日期。");
+        }
+        return new Date(value + "T00:00:00");
+      };
+      const start = addedFrom ? day(addedFrom).getTime() : -Infinity;
+      const end = addedTo ? midnight(day(addedTo), 1) : Infinity;
+      if (start >= end) throw new Error("导入起始日期不能晚于结束日期。");
+      return { start, end };
+    }
+    if (!["today", "7", "30"].includes(added)) throw new Error("请选择有效的导入时间范围。");
+    const today = new Date(), days = added === "today" ? 1 : Number(added);
+    return { start: midnight(today, 1 - days), end: midnight(today, 1) };
   }
 
   filter(papers, filters = {}) {
     const clean = s => String(s || "").normalize("NFKC").trim().toLowerCase();
     const { from, to, itemType, hasPDF, hasAbstract, readingStatus } = filters;
+    const range = this.addedRange(filters);
     if ([from, to].some(year => year && !/^\d{4}$/.test(year)) || (from && to && Number(from) > Number(to))) {
       throw new Error("请检查起止年份，使用四位数字。");
     }
@@ -314,7 +363,7 @@ var DeepSeekLibrary = class DeepSeekLibrary {
     };
     const all = terms(filters.keywordsAll), any = terms(filters.keywordsAny), exclude = terms(filters.keywordsNot);
     const fields = ["creators", "publicationTitle", "tags"].map(key => [key, clean(filters[key])]);
-    return papers.filter(paper => {
+    const matches = papers.filter(paper => {
       const year = Number(String(paper.date || "").match(/(?:^|\D)(\d{4})(?!\d)/)?.[1]);
       if ((from || to) && (!year || (from && year < Number(from)) || (to && year > Number(to)))) return false;
       if (itemType && itemType !== paper.itemType) return false;
@@ -331,6 +380,17 @@ var DeepSeekLibrary = class DeepSeekLibrary {
       return all.every(match => match(text)) && (!any.length || any.some(match => match(text))) &&
         !exclude.some(match => match(text));
     });
+    if (!range) return matches;
+    if (range.count) {
+      return matches.map(paper => ({ paper, stamp: this.addedTime(paper.dateAdded) }))
+        .filter(entry => Number.isFinite(entry.stamp))
+        .sort((a, b) => b.stamp - a.stamp || b.paper.itemID - a.paper.itemID)
+        .slice(0, range.count).map(entry => entry.paper);
+    }
+    return matches.filter(paper => {
+      const stamp = this.addedTime(paper.dateAdded);
+      return stamp >= range.start && stamp < range.end;
+    });
   }
 
   // 每次向服务提交已选证据前重查范围、附件归属和版本。勾选内容不因重新排序而改变。
@@ -341,7 +401,11 @@ var DeepSeekLibrary = class DeepSeekLibrary {
 
   async validPapers(config, scope, hits, signal, filters) {
     if (!Array.isArray(hits) || !hits.length) throw new Error("请在来源栏勾选至少 1 篇文献。");
-    const papers = this.filter(await this.papers(config, scope, signal, hits), filters);
+    // 最近 N 篇由整个范围决定。仅检查已勾选子集会漏掉后来导入、挤出旧结果的条目。
+    const recent = filters?.added === "last";
+    const recentOnly = recent && this.filterFields.every(key => key.startsWith("added") || !filters[key]);
+    const papers = this.filter(await this.papers(config, scope, signal, recent ? undefined : hits,
+      recentOnly ? filters : undefined), filters);
     const allowed = new Map(papers.map(p => [p.itemID, p]));
     const checked = new Map();
     let last = Date.now();

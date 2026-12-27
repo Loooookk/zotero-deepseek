@@ -56,7 +56,72 @@ var DeepSeekDiscovery = (function () {
     return new RegExp((/^\w/.test(text) ? "\\b" : "") + escaped + (/\w$/.test(text) ? "\\b" : ""));
   }
 
-  function localRow(paper, document, rank, extra, semantic) {
+  // 仅统计已有项目的标题。同一标题或同一标题中重复的词只计一次。
+  const generic = new Set(("the and for how that this these from with without into using based through across under " +
+    "between from within after before during toward over about new recent advances novel improved first " +
+    "analysis analyses study studies research approach approaches review systematic case cases example examples " +
+    "comparison comparative data model models results findings effects effect impact impacts influence " +
+    "method methods application applications experimental investigation assessment evaluation performance " +
+    "evidence insights development role factors changes implications patterns different future challenges " +
+    "strategies understanding observations measurements paper title introduction report high low").split(" "));
+
+  function titleWords(title) {
+    const words = new Map();
+    let previous = "";
+    for (const token of title.match(/[a-zA-Z][a-zA-Z0-9]*|[^a-zA-Z\s]+/g) || []) {
+      const word = token.toLowerCase();
+      if (/^[a-z][a-z0-9]{2,30}$/.test(word) && !generic.has(word)) {
+        words.set(word, word.length >= 8 || /^[A-Z0-9]{3,}$/.test(token));
+        if (previous) words.set(previous + " " + word, true);
+        previous = word;
+      } else previous = "";
+    }
+    // 中文题名按虚词与通用学术用语断开，较长连续短语取四字窗口。
+    const chunks = title.replace(/基于|关于|通过|不同|研究|探讨|综述|方法|分析|比较|评价|评估|进展|影响|效应|特征|因素|实验|数据|模型|结果|应用|机制|变化|关系|作用|观测|现状|发展|问题|策略|初探|文献|论文|案例|[的和与及或对在中从以为]/g, " ");
+    for (const chunk of chunks.match(/[\u3400-\u9fff]{2,}/g) || []) {
+      if (chunk.length <= 4) words.set(chunk, chunk.length >= 3);
+      else for (let i = 0; i <= chunk.length - 4; i++) words.set(chunk.slice(i, i + 4), true);
+    }
+    return words;
+  }
+
+  function projectTerms(seeds, libraryID) {
+    const seen = new Set(), counts = new Map();
+    for (const seed of seeds) {
+      if (seed.libraryID != null && seed.libraryID !== libraryID) continue;
+      const title = clean(seed.title).slice(0, 360).normalize("NFKC").replace(/<[^>]+>/g, "").replace(/[-‐‑‒–—−]/g, " ");
+      if (!title || title === "未命名文献" || seen.has(title.toLowerCase())) continue;
+      seen.add(title.toLowerCase());
+      for (const [word, strong] of titleWords(title)) {
+        const term = counts.get(word) || { word, count: 0, strong };
+        term.count++;
+        counts.set(word, term);
+      }
+    }
+    return [...counts.values()].filter(t => t.count >= 2 || t.strong)
+      .sort((a, b) => b.count - a.count || b.strong - a.strong || b.word.length - a.word.length)
+      .slice(0, 48).map(t => ({ ...t, pattern: literal(t.word), hits: [] }));
+  }
+
+  // 高频泛词降权，摘要中的孤立弱匹配不予推荐。重叠的项目词只取最强一项。
+  function applyProject(terms, rows) {
+    const best = new Map();
+    for (const { word, count, strong, hits } of terms) {
+      const frequency = hits.length / rows.length;
+      if (rows.length >= 6 && frequency > 0.4 && (count < 2 || !strong)) continue;
+      for (const [row, inTitle] of hits) {
+        if (!inTitle && count < 2 && !row.score) continue;
+        const bonus = (inTitle ? 1.5 : 0.7) + Math.min(1, (count - 1) * 0.5) + (strong ? 0.5 : 0) - frequency * 0.5;
+        if (bonus > (best.get(row)?.bonus || 0)) best.set(row, { word, bonus });
+      }
+    }
+    for (const [row, { word, bonus }] of best) {
+      row.reason = "与项目文献同词「" + word + "」" + (row.score ? "，" + row.reason : "");
+      row.score += bonus;
+    }
+  }
+
+  function localRow(paper, document, rank, extra, semantic, project) {
     const primary = rank.score(document, semantic);
     const matches = [];
     let bonus = 0;
@@ -86,7 +151,15 @@ var DeepSeekDiscovery = (function () {
     if (primary?.match === "semantic" || primary?.match === "hybrid") matches.push("题录与课题语义相近");
     const score = (primary?.score || 0) + Math.min(10, bonus);
     const reason = matches.slice(0, 3).join("，") || (score ? "题录与课题有匹配" : "本机未找到匹配线索");
-    return { ...paper, passages: [], score, level: "local", reason };
+    const row = { ...paper, passages: [], score, level: "local", reason };
+    if (project.length && (primary || !rank.filters.length)) {
+      const title = normalize(paper.title || ""), abstract = normalize(paper.abstract || "");
+      for (const term of project) {
+        const inTitle = term.pattern.test(title);
+        if (inTitle || term.pattern.test(abstract)) term.hits.push([row, inTitle]);
+      }
+    }
+    return row;
   }
 
   // 预览和实际请求共用字段白名单，不发送标签、附件、正文、笔记或条目标识。
@@ -151,11 +224,12 @@ var DeepSeekDiscovery = (function () {
       return terms;
     }
 
-    async rank({ query, papers, terms = [], signal, onProgress }) {
+    async rank({ query, papers, terms = [], seeds = [], signal, onProgress }) {
       query = topic(query);
       this.library.check(signal);
       const rank = new DeepSeekLibraryRank(query, "hybrid");
       const extra = keywords(terms).map(literal), rows = [];
+      const project = papers.length ? projectTerms(seeds, papers[0].libraryID) : [];
       let vectors;
       if (papers.length) {
         try { vectors = await this.library.vectors.prepare(query, signal); }
@@ -173,10 +247,11 @@ var DeepSeekDiscovery = (function () {
           const semantic = await vectors?.score(document);
           // 初筛只看题录，避免弱语义相似把整个分类都标为命中。
           if (semantic) semantic.threshold = Math.max(semantic.threshold, 0.48);
-          rows.push(localRow(papers[rows.length], document, rank, extra, semantic));
+          rows.push(localRow(papers[rows.length], document, rank, extra, semantic, project));
         },
       });
       this.library.check(signal);
+      if (project.length) applyProject(project, rows);
       return rows.sort((a, b) => b.score - a.score);
     }
 

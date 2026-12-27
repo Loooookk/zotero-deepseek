@@ -16,7 +16,17 @@ var ZDSDiscovery = (() => {
     return node;
   };
 
-  async function open({ plugin, config, origin, scope, title, label, filters, project,
+  const dateIDs = ["added", "addedCount", "addedFrom", "addedTo"];
+  function dateControls(prefix) {
+    const field = id => document.getElementById(prefix + id);
+    const mode = field("added").value;
+    field("addedCount").parentNode.hidden = mode !== "last";
+    field("addedFrom").parentNode.hidden = mode !== "custom";
+    if (mode !== "last") field("addedCount").value = "";
+    if (mode !== "custom") field("addedFrom").value = field("addedTo").value = "";
+  }
+
+  async function open({ plugin, config, origin, scope, title, filters, project,
       profileID, query, use, added }) {
     const modal = document.getElementById("discovery");
     if (modal.open) return;
@@ -26,8 +36,10 @@ var ZDSDiscovery = (() => {
     const selected = new Set(), pageSize = 40;
     let rows = [], matches = [], group = [], page = 0, job, preview, screened = false;
     const topic = () => $("query").value.trim();
-    const range = () => $("scope").value === "library" ? { config: origin, scope: "library", filters } :
-      { config, scope, filters };
+    const otherFilters = Object.fromEntries(Object.entries(filters).filter(([key]) => !dateIDs.includes(key)));
+    const activeFilters = () => ({ ...otherFilters, ...Object.fromEntries(dateIDs.map(id => [id, $(id).value.trim()])) });
+    const range = () => $("scope").value === "library" ? { config: origin, scope: "library", filters: activeFilters() } :
+      { config, scope, filters: activeFilters() };
     const status = (text, error = false) => {
       $("status").textContent = text;
       $("status").classList.toggle("error", error);
@@ -54,7 +66,7 @@ var ZDSDiscovery = (() => {
       $("actions").hidden = $("footer").hidden = !rows.length || !!preview;
       $("preview").hidden = !preview;
       $("rows").hidden = !!preview;
-      for (const field of modal.querySelectorAll(".ds-form input,.ds-form textarea,.ds-form button,#ds-scope")) {
+      for (const field of modal.querySelectorAll(".ds-form input,.ds-form textarea,.ds-form select,.ds-form button,#ds-scope")) {
         field.disabled = !!job || !!preview;
       }
       $("close").disabled = !!job?.saving;
@@ -145,7 +157,10 @@ var ZDSDiscovery = (() => {
         const link = el("button", row.title, "ds-paper");
         link.title = "在 Zotero 中定位文献";
         link.onclick = () => lib.openItem(row).catch(e => status(e.message, true));
-        const info = [row.date, row.creators, row.publicationTitle,
+        const addedTime = lib.addedTime(row.dateAdded);
+        const displayDate = $("added").value && Number.isFinite(addedTime) ?
+          new Date(addedTime).toLocaleDateString("zh-CN") + " 导入" : "";
+        const info = [row.date, row.creators, row.publicationTitle, displayDate,
           row.pdfIDs.length ? "PDF" : "", !row.abstract?.trim() ? "无摘要" : ""].filter(Boolean);
         body.append(link, el("p", info.join(" · "), "ds-meta"), el("p", row.reason, "ds-reason"));
         if (row.abstract?.trim()) {
@@ -175,11 +190,33 @@ var ZDSDiscovery = (() => {
     $("scope").options[0].hidden = scope === "library";
     $("scope").options[1].textContent = origin.scopes.find(s => s.id === "library")?.label || "整个文献库";
     $("scope").value = project || scope === "library" ? "library" : "current";
-    $("filters").textContent = label ? "已筛选 · " + label : "未设筛选条件";
+    const label = ZDSWorkspace.filters(otherFilters).join(" · ");
+    $("filters").textContent = label ? "已筛选 · " + label : "无其他筛选条件";
     $("filters").title = $("filters").textContent;
     $("project").replaceChildren(option("new", "新建项目"));
     $("name").value = "";
-    listen("scope", "change", reset);
+    for (const id of dateIDs) {
+      $(id).value = filters[id] || "";
+      listen(id, id === "added" ? "change" : "input", () => {
+        dateControls("ds-");
+        reset();
+      });
+    }
+    dateControls("ds-");
+    function preferences() {
+      const id = $("project").value;
+      const existing = id !== "new";
+      const same = $("scope").value === "current" && config.projectID === id;
+      $("skip-label").hidden = !existing || same;
+      $("skip").checked = existing && !same;
+      $("seed-label").hidden = !existing;
+      $("seed").checked = existing;
+      $("add").title = existing ? "加入「" + $("project").selectedOptions[0].textContent + "」" : "新建项目并加入";
+    }
+    preferences();
+    listen("scope", "change", () => { preferences(); reset(); });
+    listen("skip", "change", reset);
+    listen("seed", "change", reset);
     listen("query", "input", () => { $("terms").value = ""; reset(); });
     listen("terms", "input", reset);
     listen("expand", "click", () => work(async signal => {
@@ -195,19 +232,35 @@ var ZDSDiscovery = (() => {
       if (!topic()) throw new Error("请先描述研究方向。");
       const params = range();
       status("正在本机读取题录…");
-      const papers = lib.filter(await lib.papers(params.config, params.scope, signal), filters);
+      const target = $("project").value;
+      const existing = target !== "new" && ($("skip").checked || $("seed").checked) ?
+        await store.load(libraryID, target) : null;
+      const members = new Set(existing?.selection.map(ref => ref.key) || []);
+      const catalog = await lib.papers(params.config, params.scope, signal);
+      const filtered = lib.filter(catalog, params.filters);
+      // 先确定本次导入的范围，再排除已加入项目的条目，避免从更早批次补足 N 篇。
+      const papers = $("skip").checked ? filtered.filter(p => !members.has(p.key)) : filtered;
+      const skipped = filtered.length - papers.length;
+      let seeds = [];
+      if (existing?.selection.length && $("seed").checked) {
+        seeds = params.scope === "library" ? catalog.filter(p => members.has(p.key)) :
+          await lib.papers(lib.rangeConfig(origin, { scope: "selection", selection: existing.selection,
+            label: existing.title }), "selection", signal);
+      }
       const terms = $("terms").value.split(/[,，、;；\n]+/).map(t => t.trim()).filter(Boolean);
       if (terms.length > 16 || terms.some(t => t.length > 64)) throw new Error("最多使用 16 个扩展词，每个不超过 64 字。");
-      const results = await api.rank({ query: topic(), papers, terms, signal,
+      const results = await api.rank({ query: topic(), papers, terms, seeds, signal,
         onProgress: (done, total) => status("正在本机检索 " + done + " / " + total + " 篇…") });
       if (signal.aborted) return;
       reset();
-      if (!results.length) return status("筛选后没有文献。请调整范围或筛选条件。");
+      if (!results.length) return status(skipped ? "筛选后 " + skipped +
+        " 篇均已在项目中，可调整导入时间或取消跳过。" : "筛选后没有文献。请调整范围或筛选条件。");
       rows = results;
       renderList();
       if (!matches.length) $("all").checked = true;
       if ($("project").value === "new" && !$("name").value) $("name").value = topic().slice(0, 80);
-      status("筛选后 " + rows.length + " 篇 · 本机匹配 " + matches.length + " 篇。" +
+      status("筛选后 " + filtered.length + " 篇" + (skipped ? " · 跳过项目已有 " + skipped + " 篇" : "") +
+        " · 本机匹配 " + matches.length + " 篇。" +
         (matches.length ? "可以直接勾选，或预览 AI 精筛。" : "已列出全部文献，可扩展检索词或预览精筛。"));
     }));
     listen("level", "change", renderGroup);
@@ -237,7 +290,6 @@ var ZDSDiscovery = (() => {
         $("list").parentNode.open = false;
         $("confirm").textContent = "确认精筛 " + batch.length + " 篇";
         preview = { task, rows: batch, query: topic(), ...range() };
-        status("");
         sync();
       } catch (e) { status(e.message, true); }
     });
@@ -258,12 +310,22 @@ var ZDSDiscovery = (() => {
       status(order.map(k => [k, rows.filter(r => r.level === k).length]).filter(([, n]) => n)
         .map(([k, n]) => labels[k] + " " + n).join(" · ") + "。请核对理由后勾选。");
     }));
-    listen("project", "change", sync);
+    listen("project", "change", () => {
+      preferences();
+      if (rows.length) {
+        // 从已核对的候选切换保存目标，保留现有选择，不悄悄换掉候选。
+        $("skip").checked = $("seed").checked = false;
+        status("只改变保存目标，保留本次选文。如需按新项目重新筛选，请勾选相应选项并重新查找。");
+      } else if (!topic() && $("project").value !== "new") {
+        $("query").value = $("project").selectedOptions[0].textContent;
+      }
+      sync();
+    });
 
     async function selection(signal, forChat) {
       const items = rows.filter(row => selected.has(row.itemID));
       const params = range();
-      await lib.validPapers(params.config, params.scope, items, signal, filters);
+      await lib.validPapers(params.config, params.scope, items, signal, params.filters);
       // 单个 PDF 或已有自选范围可能只授权部分附件。临时问答沿用原选择。
       if (forChat && ["current", "selection"].includes(params.scope)) {
         const ids = new Set(items.flatMap(r => [r.itemID, ...r.pdfIDs]));
@@ -274,7 +336,7 @@ var ZDSDiscovery = (() => {
     listen("use", "click", () => work(async signal => {
       const items = await selection(signal, true);
       if (signal.aborted) return;
-      use(items);
+      use(items, activeFilters());
       modal.close();
     }));
     listen("add", "click", () => work(async signal => {
@@ -298,9 +360,10 @@ var ZDSDiscovery = (() => {
       for (const entry of list) $("project").append(option(entry.id, entry.title));
       const target = project?.id || config.projectID;
       if (target && list.some(entry => entry.id === target)) $("project").value = target;
+      preferences();
     });
     if (modal.open) $("query").focus();
   }
 
-  return { open };
+  return { open, dateControls };
 })();

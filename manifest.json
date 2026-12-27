@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Zotero DeepSeek 助手",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "description": "每篇 PDF 独立保存 AI 阅读记录。支持全库项目调研、AI 选文、高级筛选、证据矩阵与研究综述。",
   "author": "DeepSeek Assistant",
   "homepage_url": "https://github.com/Loooookk/zotero-deepseek",

@@ -202,3 +202,44 @@ test("中途停止后不会继续下一批，已停止时不发请求", async ()
   await assert.rejects(engine.expand(options), { name: "AbortError" });
   assert.equal(sent.length, 1);
 });
+
+test("项目标题补充中英文线索，限制项目加分，通用词、跨库条目和重复标题不能制造命中", async () => {
+  const { engine, library, sent } = setup();
+  library.vectors = { async prepare() { return null; } };
+  const papers = [paper(1, "Analysis of examples and methods"), paper(2, "街区的行道树研究"),
+    paper(3, "Street trees and shade"), paper(4, "A study of lichens"), paper(5, "环境监测"),
+    paper(6, "Methods in limnology"), paper(7, "城市降温分析")];
+  const seeds = [paper(20, "行道树的环境效益研究"), paper(21, "Street trees and canopy cover"),
+    paper(22, "Street trees in public gardens"), paper(23, "A study of lichens"), paper(24, "A study of lichens"),
+    { ...paper(25, "An introduction to limnology"), libraryID: 13 }];
+  const initial = await engine.rank({ query: "环境监测", papers });
+  const ranked = await engine.rank({ query: "环境监测", papers, seeds });
+  assert.deepEqual(Array.from(initial.filter(r => r.score > 0), r => r.itemID), [5]);
+  assert.deepEqual(Array.from(ranked.filter(r => r.score > 0), r => r.itemID), [5, 3, 2]);
+  assert.match(ranked[1].reason, /与项目文献同词「street trees」/);
+  assert.match(ranked[2].reason, /与项目文献同词「行道树」/);
+  assert.ok(ranked[1].score <= 3 && ranked[2].score < ranked[1].score);
+  assert.equal(sent.length, 0);
+});
+
+test("项目标题命中也需通过课题的明确化学式，项目内容不会混入任何模型请求", async () => {
+  const { engine, input, sent, task } = setup();
+  const seeds = [paper(20, "Street trees in PRIVATE-SEED-GARDENS", "PRIVATE-SEED-TEXT")];
+  const papers = [paper(1, "CO23 and street trees"), paper(2, "Street trees and CO₂")];
+  const rows = await engine.rank({ query: "CO2", papers, seeds });
+  assert.match(rows[0].reason, /与项目文献同词/);
+  assert.equal(rows[1].score, 0);
+  assert.doesNotMatch(rows[1].reason, /与项目文献同词/);
+  await engine.expand({ query: "CO2", seeds, task: task(() => '{"terms":["CO2"]}') });
+  await engine.screen({ ...input, query: "CO2", rows, seeds, task: task(() => '{"results":[]}') });
+  for (const call of sent) assert.doesNotMatch(call.user, /PRIVATE|与项目文献同词|score|seeds/);
+});
+
+test("大多数候选都含有的孤立词不作项目推荐，重复的稀有术语可以命中摘要", async () => {
+  const { engine } = setup();
+  const seeds = [paper(20, "Evapotranspiration in landscapes"), paper(21, "Evapotranspiration and shade")];
+  const papers = Array.from({ length: 8 }, (_, i) => paper(i + 1, "Landscapes " + i, i ? "" : "Evapotranspiration"));
+  const ranked = await engine.rank({ query: "环境监测", papers, seeds });
+  assert.equal(ranked.filter(r => r.score > 0).length, 1);
+  assert.match(ranked[0].reason, /evapotranspiration/);
+});

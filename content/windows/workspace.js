@@ -55,9 +55,18 @@ var ZDSWorkspace = class {
   };
 
   static filters({from, to, creators, publicationTitle, tags, keywordsAll, keywordsAny, keywordsNot,
-      itemType, hasPDF, hasAbstract, readingStatus}) {
+      itemType, hasPDF, hasAbstract, readingStatus, added, addedFrom, addedTo, addedCount}) {
+    let recent = "";
+    if (added === "today") recent = "今天导入";
+    if (added === "7" || added === "30") recent = "近 " + added + " 天导入";
+    if (added === "last") recent = addedCount ? "最近导入 " + addedCount + " 篇" : "请填写最近导入篇数";
+    if (added === "custom") {
+      recent = addedFrom && addedTo ? "导入日期 " + addedFrom + " 至 " + addedTo :
+        addedFrom ? "自 " + addedFrom + " 起导入" : addedTo ? "截至 " + addedTo + " 导入" : "请填写导入日期";
+    }
     return [
       from && to ? from + "–" + to + " 年" : from ? from + " 年起" : to ? "截至 " + to + " 年" : "",
+      recent,
       creators && "作者 " + creators, publicationTitle && "期刊 " + publicationTitle, tags && "标签 " + tags,
       keywordsAll && "标题或摘要须含全部 " + keywordsAll, keywordsAny && "标题或摘要含任一 " + keywordsAny,
       keywordsNot && "标题或摘要排除 " + keywordsNot,

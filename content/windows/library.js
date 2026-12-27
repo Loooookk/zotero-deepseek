@@ -53,7 +53,9 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     clearTimeout(tallyTimer);
     tallyController?.abort();
     tally = null;
-    if (!config || (!fullRange() && $("filters").hidden)) return;
+    if (!config) return;
+    filterLabel();
+    if (!fullRange() && $("filters").hidden && !ZDSWorkspace.filters(filters()).length) return;
     const output = $("filter-tally");
     output.textContent = "正在统计…";
     output.classList.remove("error");
@@ -64,12 +66,14 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
         const papers = await lib.papers(target, range, signal);
         if (!destroyed && !signal.aborted) {
           tally = lib.filter(papers, active).length;
+          filterLabel();
           output.textContent = "筛选后 " + tally + " / " + papers.length + " 篇";
           describeObject();
         }
       } catch (e) {
         if (!destroyed && !signal.aborted) {
           tally = e.message;
+          filterLabel();
           output.textContent = tally;
           output.classList.add("error");
           describeObject();
@@ -113,7 +117,7 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     $("custom-limit").addEventListener("keydown", event => {
       if (event.key === "Enter" && !event.isComposing) {
         event.preventDefault();
-        if (limit() != null) input.focus();
+        if (limit() != null) { closeFilters(); input.focus(); }
       }
     });
   }
@@ -213,10 +217,20 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     body.append(node("p", "", "点击「检查覆盖率」后可保存设置。自动更新使用内置本机模型，按整个文库生效。已有条目可通过「研究工具 → 更新索引」补齐。"));
   });
 
+  function filterLabel() {
+    const btn = $("btn-filter");
+    const names = ZDSWorkspace.filters(filters());
+    const amount = Number.isInteger(tally) ? " · " + tally + " 篇" : typeof tally === "string" ? " · 请检查" : "";
+    const caption = names.length ? "筛选 " + names.length + amount : "筛选";
+    btn.querySelector("span").textContent = caption;
+    btn.classList.toggle("active", !!names.length);
+    btn.setAttribute("aria-label", caption);
+    btn.title = names.length ? [caption, ...names].join("\n") : "设置筛选条件和问答篇数上限";
+    if (!$("filters").hidden) positionFilters();
+    return names.length;
+  }
   function updateFilters() {
-    const active = fieldIDs.filter(id => $(id).value.trim()).length;
-    $("btn-filter").querySelector("span").textContent = active ? "筛选 · " + active : "筛选";
-    $("btn-filter").classList.toggle("active", !!active);
+    const active = filterLabel();
     const signature = signatureOf();
     if (signature !== session.filterKey) {
       session.filterKey = signature;
@@ -230,15 +244,47 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     } else if (session.preview?.mode === "search" && !session.manual) session.preview.stale = true;
     controls();
   }
+  function positionFilters() {
+    const panel = $("filters");
+    if (panel.hidden) return;
+    const anchor = $("btn-filter").getBoundingClientRect();
+    panel.style.top = anchor.bottom + 7 + "px";
+    panel.style.maxHeight = Math.max(140, innerHeight - anchor.bottom - 18) + "px";
+    panel.style.left = Math.max(10, Math.min(innerWidth - panel.offsetWidth - 10,
+      anchor.right - panel.offsetWidth * 0.75)) + "px";
+  }
+  function closeFilters(focus = false) {
+    if ($("filters").hidden) return;
+    $("filters").hidden = true;
+    $("btn-filter").setAttribute("aria-expanded", "false");
+    if (focus) $("btn-filter").focus();
+  }
   bind("btn-filter", () => {
-    $("filters").hidden = !$("filters").hidden;
-    $("btn-filter").setAttribute("aria-expanded", String(!$("filters").hidden));
-    if (!$("filters").hidden) {
-      $("from").focus();
-      countScope();
-    }
+    if (!$("filters").hidden) return closeFilters(true);
+    $("filters").hidden = false;
+    $("btn-filter").setAttribute("aria-expanded", "true");
+    $("filter-fields").scrollTop = 0;
+    positionFilters();
+    $("limit").focus();
+    countScope();
   });
-  bind("btn-reset", () => { for (const id of fieldIDs) $(id).value = ""; updateFilters(); });
+  bind("filter-close", () => closeFilters(true));
+  bind("filter-done", () => closeFilters(true));
+  window.addEventListener("resize", positionFilters);
+  document.addEventListener("pointerdown", e => {
+    if (!e.target.closest?.("#filters,#btn-filter")) closeFilters();
+  }, true);
+  $("filters").addEventListener("keydown", e => {
+    if (e.key !== "Enter" || e.isComposing || e.target.localName !== "input") return;
+    e.preventDefault();
+    if (limit() != null) closeFilters(true);
+  });
+  bind("btn-reset", () => {
+    for (const id of fieldIDs) $(id).value = "";
+    ZDSDiscovery.dateControls("");
+    updateFilters();
+  });
+  $("added").addEventListener("change", () => ZDSDiscovery.dateControls(""));
   for (const id of fieldIDs) $(id).addEventListener($(id).localName === "select" ? "change" : "input", updateFilters);
   initLimit();
   $("method").addEventListener("change", updateFilters);
@@ -991,17 +1037,21 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
   });
   function discover(project) {
     if (!config || current || busy || confirming || destroyed) return notice("请先完成或停止当前任务。", true);
+    closeFilters();
     if ($("research-bar").open) $("research-bar").close();
-    const { title, label } = objectText();
+    const { title } = objectText();
     return ZDSDiscovery.open({
-      plugin, config, origin, scope, title, label, filters: filters(), project,
+      plugin, config, origin, scope, title, filters: filters(), project,
       query: project?.title || input.value.trim() || config.projectTitle || "", profileID: model.value,
-      use(selection) {
+      use(selection, chosenFilters) {
         if (session.unsaved) throw new Error("请先保存当前对话。");
         const target = { scope: selection.length === 1 ? "current" : "selection",
           label: "自选文献 · " + selection.length + " 篇", selection };
         const next = lib.rangeConfig(origin, target);
         custom.set(origin.libraryID, selection);
+        // 选文窗口内可单独调整导入时间。切换临时范围时，避免旧日期误排已确认的文献。
+        for (const id of fieldIDs) $(id).value = chosenFilters[id] || "";
+        ZDSDiscovery.dateControls("");
         showScope(next, target.scope, "custom", blank());
         notice("已切换到勾选的文献。若要逐篇处理，请在筛选中选择「筛选后全部」。");
       },
@@ -1122,12 +1172,12 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     }
     if (researchMode()) mode += " · 逐篇分析";
     if (!fixed && fullRange() && !label) mode += " · 未设筛选";
-    if (fullRange() && typeof tally === "string" && !fixed) mode = tally;
+    if (typeof tally === "string" && !fixed) mode = tally;
     if (!manual && !fixed && session.locks.size) mode += " · 已锁定 " + session.locks.size + " 篇";
     button.querySelector("span").textContent = mode + "  ·  " + range;
     button.title = mode + "\n" + range + "\n点击查看提问范围和实际来源";
     button.classList.toggle("checked", !!fixed || researchMode());
-    button.classList.toggle("invalid", limit() == null || (fullRange() && typeof tally === "string" && !fixed));
+    button.classList.toggle("invalid", limit() == null || (typeof tally === "string" && !fixed));
     $("object-reset").textContent = fullRange() ? "恢复全部" : "改为自动";
     $("object-reset").hidden = !manual;
     const batch = session.preview?.result?.projectBatch && config.projectID;
@@ -1654,6 +1704,7 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
   window.addEventListener("keydown", event => {
     if (event.key !== "Escape" || event.isComposing) return;
     if (document.querySelector("dialog[open]")) return;
+    if (!$("filters").hidden) return closeFilters(true);
     if (confirming) $("btn-cancel").click();
     else if (!$("history").hidden) $("btn-hide-history").click();
     else if (compact.matches && !$("projects").hidden) toggleProjects(false);
