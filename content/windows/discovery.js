@@ -26,6 +26,24 @@ var ZDSDiscovery = (() => {
     if (mode !== "custom") field("addedFrom").value = field("addedTo").value = "";
   }
 
+  // 只对当前查看的分组操作。翻页、切换分组和精筛范围均不改变勾选集合。
+  function selectGroup(selected, group, checked) {
+    for (const { itemID } of group) {
+      if (checked) selected.add(itemID);
+      else selected.delete(itemID);
+    }
+  }
+
+  function groupState(selected, group) {
+    let any = false, all = group.length > 0;
+    for (const { itemID } of group) {
+      if (selected.has(itemID)) any = true;
+      else all = false;
+      if (any && !all) break;
+    }
+    return { checked: all, indeterminate: any && !all };
+  }
+
   async function open({ plugin, config, origin, scope, title, filters, project,
       profileID, query, use, added }) {
     const modal = document.getElementById("discovery");
@@ -33,7 +51,7 @@ var ZDSDiscovery = (() => {
     const lifetime = new AbortController();
     const api = plugin.discovery, lib = plugin.library, store = plugin.projects;
     const libraryID = origin.libraryID;
-    const selected = new Set(), pageSize = 40;
+    const selected = new Set(), visiblePicks = new Map(), pageSize = 40;
     let rows = [], matches = [], group = [], page = 0, job, preview, screened = false;
     const topic = () => $("query").value.trim();
     const otherFilters = Object.fromEntries(Object.entries(filters).filter(([key]) => !dateIDs.includes(key)));
@@ -57,6 +75,8 @@ var ZDSDiscovery = (() => {
       if (!selected.size && $("picked").checked) $("match").checked = true;
       $("clear").disabled = !!job || !selected.size;
       $("select").disabled = !!job || !group.length;
+      Object.assign($("select"), groupState(selected, group));
+      $("select-text").textContent = "全选 " + group.length + " 篇";
       const size = $("picked").checked ? selected.size : $("all").checked ? rows.length : matches.length;
       $("screen").disabled = !!job || !size;
       $("screen").textContent = "预览精筛 " + size + " 篇";
@@ -101,6 +121,7 @@ var ZDSDiscovery = (() => {
       screened = false;
       preview = null;
       selected.clear();
+      visiblePicks.clear();
       $("match").checked = true;
       $("rows").replaceChildren();
       const hint = el("div", null, "ds-empty");
@@ -129,6 +150,7 @@ var ZDSDiscovery = (() => {
     }
     function renderPage() {
       const list = $("rows"), frag = document.createDocumentFragment();
+      visiblePicks.clear();
       if (group.length > pageSize) {
         const pager = el("div", null, "ds-line ds-pages");
         const turn = (delta, text) => {
@@ -147,6 +169,7 @@ var ZDSDiscovery = (() => {
         const pick = el("input"), body = el("div");
         pick.type = "checkbox";
         pick.checked = selected.has(row.itemID);
+        visiblePicks.set(row.itemID, pick);
         pick.setAttribute("aria-label", "勾选 " + row.title);
         pick.onchange = () => {
           if (pick.checked) selected.add(row.itemID);
@@ -265,13 +288,20 @@ var ZDSDiscovery = (() => {
     }));
     listen("level", "change", renderGroup);
     for (const id of ["all", "match", "picked"]) listen(id, "change", sync);
-    for (const id of ["core", "select", "clear"]) listen(id, "click", () => {
-      if (id !== "select") selected.clear();
-      const source = id === "core" ? rows.filter(row => row.level === "core") : id === "select" ? group : [];
-      for (const row of source) selected.add(row.itemID);
-      $("picked").checked = !!selected.size;
-      if (!selected.size) $("match").checked = true;
-      renderPage();
+    function refreshPicks() {
+      // 只刷新复选框，保留当前页、滚动位置和已展开的摘要。
+      for (const [id, box] of visiblePicks) box.checked = selected.has(id);
+      $(selected.size ? "picked" : "match").checked = true;
+      sync();
+    }
+    listen("select", "change", () => {
+      selectGroup(selected, group, $("select").checked);
+      refreshPicks();
+    });
+    for (const id of ["core", "clear"]) listen(id, "click", () => {
+      selected.clear();
+      if (id === "core") selectGroup(selected, rows.filter(row => row.level === "core"), true);
+      refreshPicks();
     });
     listen("screen", "click", () => {
       try {
@@ -365,5 +395,5 @@ var ZDSDiscovery = (() => {
     if (modal.open) $("query").focus();
   }
 
-  return { open, dateControls };
+  return { open, dateControls, selectGroup, groupState };
 })();

@@ -243,3 +243,33 @@ test("大多数候选都含有的孤立词不作项目推荐，重复的稀有�
   assert.equal(ranked.filter(r => r.score > 0).length, 1);
   assert.match(ranked[0].reason, /evapotranspiration/);
 });
+
+const view = {};
+runInNewContext(readFileSync(join(root, "windows/discovery.js"), "utf8"), view);
+const { selectGroup, groupState } = view.ZDSDiscovery;
+
+test("跨页全选限于当前分组，取消时保留其他组的勾选", () => {
+  const rows = sample(125), matches = rows.slice(0, 49);
+  const selected = new Set([rows[100].itemID]);
+  selectGroup(selected, matches, true);
+  assert.equal(selected.size, 50);
+  assert.ok(matches.every(row => selected.has(row.itemID)));
+  assert.equal(groupState(selected, matches).checked, true);
+  assert.equal(groupState(selected, rows).indeterminate, true);
+  selectGroup(selected, matches, false);
+  assert.deepEqual([...selected], [rows[100].itemID]);
+  assert.deepEqual({ ...groupState(selected, matches) }, { checked: false, indeterminate: false });
+});
+
+test("手动取消一篇后显示半选，重新全选补齐，空分组不会显示已全选", () => {
+  const rows = sample(93), selected = new Set();
+  selectGroup(selected, rows, true);
+  selected.delete(rows.at(-1).itemID);
+  assert.deepEqual({ ...groupState(selected, rows) }, { checked: false, indeterminate: true });
+  selectGroup(selected, rows, true);
+  assert.equal(selected.size, rows.length);
+  assert.deepEqual({ ...groupState(selected, rows) }, { checked: true, indeterminate: false });
+  assert.deepEqual({ ...groupState(selected, []) }, { checked: false, indeterminate: false });
+  selectGroup(selected, rows, false);
+  assert.equal(selected.size, 0);
+});

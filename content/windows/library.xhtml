@@ -307,10 +307,13 @@
       <button id="ds-stop" hidden="hidden">停止</button>
     </div>
     <div id="ds-actions" class="ds-line" hidden="hidden">
+      <label id="ds-select-label" title="跨页全选当前分组，再次点击取消本组勾选">
+        <input type="checkbox" id="ds-select" aria-controls="ds-rows"/>
+        <span id="ds-select-text">全选</span>
+      </label>
       <select id="ds-level" aria-label="按相关性查看"></select>
       <button id="ds-core">勾选核心</button>
-      <button id="ds-select">全选此组</button>
-      <button id="ds-clear">清空勾选</button>
+      <button id="ds-clear" title="清空所有分组的勾选">清空勾选</button>
       <span class="ds-space"></span>
       <label><input type="radio" id="ds-match" name="ds-range" checked="checked"/>匹配</label>
       <label><input type="radio" id="ds-all" name="ds-range"/>筛选后全部</label>

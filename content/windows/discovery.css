@@ -40,6 +40,13 @@
 #discovery #ds-actions { border-bottom: 1px solid var(--edge); flex-wrap: wrap; padding-block: 0 8px; gap: 5px; }
 #ds-actions :is(button,select) { font-size: 12px; }
 #ds-actions label { white-space: nowrap; display: flex; align-items: center; font-size: 12px; gap: 4px; color: var(--muted); cursor: pointer; }
+#ds-actions #ds-select-label {
+  gap: 7px; padding: 6px 9px 6px 8px; border-radius: 7px;
+  color: var(--blue); background: var(--tint); font-size: 13px; font-weight: 600;
+}
+#ds-select-label:hover, #ds-select-label:focus-within { outline: 1px solid var(--blue); }
+#ds-select-label:has(:disabled) { cursor: default; opacity: .5; }
+#ds-select { width: 15px; height: 15px; }
 #discovery input:is([type=checkbox],[type=radio]) { margin: 0; cursor: pointer; accent-color: var(--accent); }
 #ds-level, #ds-project { border: 1px solid var(--edge); background-color: var(--bar); }
 .ds-space { flex: 1; }
