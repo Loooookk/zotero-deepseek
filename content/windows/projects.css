@@ -85,3 +85,12 @@
 .pj-options { max-height: min(390px, 53vh); overflow: auto; scrollbar-width: thin; }
 .pj-options .pj-attach { width: 100%; flex-direction: column; gap: 2px; align-items: start; padding: 10px; text-align: left; color: var(--ink); }
 .pj-attach small { font-size: 12px; font-weight: 400; color: var(--muted); }
+#pj-remove, #pj-trash { color: var(--muted); }
+#pj-remove:hover:enabled, #pj-remove:focus-visible { color: var(--red); }
+#pj-trash { justify-content: start; gap: 8px; padding: 4px 6px; }
+#pj-trash:hover:enabled, .pj-trash-row button { color: var(--blue); }
+.pj-trash-icon { width: 15px; height: 15px; }
+.pj-trash-row { padding: 9px 0; border-bottom: 1px solid var(--edge); gap: 9px; }
+.pj-trash-row > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pj-trash-row small { display: block; margin-top: 2px; color: var(--muted); }
+.pj-trash-row button { flex: none; }

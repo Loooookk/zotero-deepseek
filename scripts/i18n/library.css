@@ -1,0 +1,17 @@
+/* Wrap the composer when the sources, history or projects pane narrows the chat. */
+#compose #controls { flex-wrap: wrap; row-gap: 6px; }
+#compose #models { min-width: min(100%, 267px); }
+#compose #actions { margin-inline-start: auto; flex-wrap: wrap; justify-content: flex-end; }
+#compose #actions button { padding-inline: 10px; }
+#panel-body label.check { white-space: normal; }
+#archive-links { flex-wrap: wrap; }
+@media (max-width: 1190px) {
+  #bar nav button { padding-inline: 7px; }
+  #bar #btn-tools span { display: none; }
+}
+@media (max-width: 1035px) {
+  #bar #btn-new span, #bar #btn-history span { display: none; }
+}
+@media (max-width: 760px) {
+  #bar #btn-projects span, #bar #btn-filter span { display: none; }
+}

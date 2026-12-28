@@ -51,7 +51,15 @@ var DeepSeekChatUI = {
       plugin.library.open({ items: [Zotero.Items.get(session.itemID)], win }, "library");
     }, "文献库问答");
     library.append(icon("M3 3h3v14H3z M8 3h3v14H8z M13 4l2.6-.6 2.8 13-2.7.6z"));
-    heading.append(documentIcon, title, library, standalone
+    heading.append(documentIcon, title);
+    let fit, fitButton;
+    const details = !standalone && container.closest?.("item-details");
+    if (details?.tabType === "reader" && Zotero.Items.get(itemID)?.isPDFAttachment?.()) {
+      fitButton = button("fit-width", "", () => fit?.refresh(true), "适应栏宽 · 按当前阅读区域显示完整页宽");
+      fitButton.append(icon("M2 3v14 M18 3v14 M5 10h10 M8 7l-3 3 3 3 M12 7l3 3-3 3"),html("span","fit-label","适应栏宽"));
+      heading.append(fitButton);
+    }
+    heading.append(library, standalone
       ? button("btn-close", "×", () => win.close(), "关闭窗口")
       : button("btn-expand", "↗", () => plugin.openQaWindow(itemID), "在独立窗口中打开"));
 
@@ -71,6 +79,7 @@ var DeepSeekChatUI = {
     analyze.addEventListener("change", () => {
       const id = analyze.value;
       analyze.value = "";
+      menus?.sync();
       if (id === "ocr") run(() => plugin.ocr.open(session.itemID));
       else if (id) run(() => plugin.openResultWindow(id, session.itemID, null));
     });
@@ -107,7 +116,7 @@ var DeepSeekChatUI = {
     const actions = html("div", "actions");
     const save = button("btn-save-note", "保存笔记", saveNote, "将对话保存为 Zotero 笔记");
     const clear = button("btn-clear", "清空", confirmClear, "清空当前对话");
-    const retry = button("btn-retry", "重新生成", () => run(() => session.retry(semantic)));
+    const retry = button("btn-retry", "重新生成", () => run(() => session.retry(semantic, { owner: win })));
     actions.append(save, clear, retry);
     const prompt = html("div", "clear-prompt");
     prompt.hidden = true;
@@ -261,7 +270,8 @@ var DeepSeekChatUI = {
         const entry = element("desk-preview", "", "details");
         const summary = element("desk-question", DeepSeekReading.display(question), "summary");
         const body = element("answer-body");
-        entry.append(summary, body);
+        entry.append(summary, element("desk-extra", (answer.modelLabel || "模型未记录") + " · " +
+          DSAnswerContext.time(answer.generatedAt)), body);
         entry.addEventListener("toggle", () => {
           if (entry.open && !body.childNodes.length) plugin.citations.render(body, answer, session.itemID, text => {
             const warning = desk.querySelector(".zds-desk-warning");
@@ -334,13 +344,30 @@ var DeepSeekChatUI = {
     const submit = button("btn-send", "↑", () => send(), "发送问题");
     const stop = button("btn-stop", "■", () => run(() => session.stop()), "停止生成");
     controls.append(model, retrieval, settings, submit, stop);
-    composer.append(input, controls);
+    const plan = html("div", "plan", "使用 ChatGPT 套餐");
+    plan.append(button("manage-usage", "管理用量 ↗", () => Zotero.launchURL(DSAnswerContext.usageURL)));
+    composer.append(plan, input, controls);
     footer.append(status, actions, prompt, hint, composer);
     root.append(heading, tools, chat, footer, desk);
     container.append(root);
+    if (fitButton) {
+      try { fit = new DSReaderFit(root, fitButton, details, itemID); }
+      catch { fitButton.hidden = true; }
+    }
+    // 同一 Zotero 文档可能存在多个问答侧栏，只接管本面板中的选择框和编辑菜单。
+    const menus = Zotero.isWin ? new ZDSSelect(root) : null;
+    const edits = Zotero.isWin ? new ZDSEditMenu(root) : null;
 
     let activeBranch = session.active;
     const drafts = new Map();
+    const place = plugin.workspace;
+    const draftKey = () => "paper/" + session.key + "/" + activeBranch + "/draft";
+    const scrollKey = () => "paper/" + session.key + "/" + activeBranch + "/top";
+    let firstPaint = true;
+    function saveDraft() {
+      // 只写输入文字。划词坐标属于当前阅读器，不用于下一次发送。
+      place?.set(draftKey(), input.value || null);
+    }
     let state;
     let destroyed = false;
     let saving = false;
@@ -380,11 +407,13 @@ var DeepSeekChatUI = {
       }
       picker.append(option("__manage__", "管理快捷提问…"));
       picker.value = "";
+      menus?.sync();
     }
 
     picker.addEventListener("change", () => {
       const id = picker.value;
       picker.value = "";
+      menus?.sync();
       if (id === "__manage__") manage();
       else ask(templates.find(t => t.id === id));
     });
@@ -398,6 +427,8 @@ var DeepSeekChatUI = {
       }
       model.value = plugin.api.activeProfileID();
       model.title = model.selectedOptions[0]?.title || "选择模型配置";
+      plan.hidden = plugin.api.profileInfo(model.value).provider !== "chatgpt";
+      menus?.sync();
     }
 
     function setNotice(text, error = false) {
@@ -426,21 +457,38 @@ var DeepSeekChatUI = {
           // 阅读器划词时上一轮可能还在生成，保留问题供用户稍后发送。
           pendingSelection = question.selection;
           input.value = value;
+          saveDraft();
           resizeInput();
           input.focus();
         }
         return;
       }
       const selection = question == null ? pendingSelection : question.selection;
-      if (question == null) {
-        pendingSelection = null;
-        input.value = "";
-        resizeInput();
-      }
-      prompt.hidden = true;
-      followAnswer = true;
-      input.focus();
-      return run(() => session.send(value, semantic, selection));
+      return run(() => session.send(value, semantic, selection, {
+        owner: win,
+        restoreDraft() {
+          if (destroyed || question != null || input.value) return;
+          input.value = value;
+          pendingSelection = selection;
+          saveDraft();
+          resizeInput();
+          input.focus();
+        },
+        accept() {
+          // 取消跨模型提示时，保留输入文字、选区和原来的分支。
+          if (destroyed) return false;
+          if (question == null) {
+            pendingSelection = null;
+            input.value = "";
+            saveDraft();
+            place?.set(scrollKey(), null);
+            resizeInput();
+          }
+          prompt.hidden = true;
+          followAnswer = true;
+          input.focus();
+        },
+      }));
     }
 
     async function saveNote() {
@@ -532,7 +580,8 @@ var DeepSeekChatUI = {
             row.body = create("div");
             row.body.className = "zds-answer-body";
             row.tools = element("answer-tools");
-            el.append(row.meta, row.body, row.tools);
+            row.visual = create("div");
+            el.append(row.meta, row.body, row.visual, row.tools);
           }
         }
         if (role === "user") {
@@ -553,9 +602,10 @@ var DeepSeekChatUI = {
         }
         const incomplete = !!partial && (!state.busy || index !== state.messages.length - 1);
         row.el.classList.toggle("zds-partial", incomplete);
-        if (row.modelLabel !== modelLabel || row.sourceLabel !== sourceLabel || row.usage !== usage) {
+        const stamp = partial && !incomplete ? "" : DSAnswerContext.time(message.generatedAt);
+        if (row.modelLabel !== modelLabel || row.sourceLabel !== sourceLabel || row.usage !== usage || row.stamp !== stamp) {
           row.meta.replaceChildren();
-          for (const text of [modelLabel, sourceLabel]) {
+          for (const text of [modelLabel || "模型未记录", stamp, sourceLabel]) {
             if (!text) continue;
             const label = create("span");
             label.textContent = text;
@@ -569,6 +619,7 @@ var DeepSeekChatUI = {
             row.meta.append(metrics);
           }
           row.usage = usage;
+          row.stamp = stamp;
           row.modelLabel = modelLabel;
           row.sourceLabel = sourceLabel;
         }
@@ -579,6 +630,8 @@ var DeepSeekChatUI = {
         row.partial = partial;
         row.citations = citations;
         row.citationCount = citations?.length;
+        row.visual.replaceChildren();
+        if (message.visual) plugin.visual?.mount(row.visual,message.visual,Zotero.Items.get(session.itemID)?.libraryID);
         plugin.citations.render(row.body, message, session.itemID, (text, error = true) => setNotice(text, error));
       });
       if (!rows.length) chat.scrollTop = 0;
@@ -591,13 +644,18 @@ var DeepSeekChatUI = {
         notice = "";
         if (!desk.hidden) closeDesk();
       }
-      if (activeBranch !== session.active) {
+      const restore = !next.loading && !next.loadFailed && (firstPaint || activeBranch !== session.active);
+      if (restore) {
         if (!desk.hidden && !desk.inert) closeDesk();
-        drafts.set(activeBranch, { value: input.value, pendingSelection });
+        if (!firstPaint && session.threads.some(b => b.id === activeBranch)) {
+          drafts.set(activeBranch, { value: input.value, pendingSelection });
+        }
+        firstPaint = false;
         activeBranch = session.active;
         const draft = drafts.get(activeBranch);
-        input.value = draft?.value || "";
-        pendingSelection = draft?.pendingSelection;
+        const text = place?.get(draftKey(), "") ?? draft?.value;
+        input.value = typeof text === "string" ? text : "";
+        pendingSelection = draft?.value === input.value ? draft.pendingSelection : undefined;
         followAnswer = true;
       }
       state = next;
@@ -613,10 +671,21 @@ var DeepSeekChatUI = {
         win.clearTimeout(renderTimer);
         renderMessages();
       }
+      if (restore) {
+        resizeInput();
+        const top = place?.get(scrollKey());
+        if (!state.busy && state.messages.length && Number.isFinite(top) && top >= 0) {
+          followAnswer = false;
+          chat.scrollTop = top;
+        }
+      }
     }
 
     chat.addEventListener("scroll", () => {
       followAnswer = chat.scrollHeight - chat.clientHeight - chat.scrollTop < 36;
+      if (!firstPaint && !destroyed && !state.busy && chat.clientHeight) {
+        place?.set(scrollKey(), followAnswer ? null : chat.scrollTop);
+      }
     });
     // 输入框增高、保存状态或面板宽度变化时，仍保持用户正在阅读的位置。
     const resize = new win.ResizeObserver(() => {
@@ -626,7 +695,7 @@ var DeepSeekChatUI = {
     prompt.addEventListener("keydown", (event) => {
       if (event.key === "Escape") cancelClear();
     });
-    input.addEventListener("input", () => { pendingSelection = null; resizeInput(); });
+    input.addEventListener("input", () => { pendingSelection = null; saveDraft(); resizeInput(); });
     input.addEventListener("keydown", (event) => {
       event.stopPropagation();
       if (event.key === "Enter" && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
@@ -654,6 +723,9 @@ var DeepSeekChatUI = {
         if (destroyed) return;
         destroyed = true;
         resize.disconnect();
+        fit?.destroy();
+        menus?.destroy();
+        edits?.destroy();
         win.clearTimeout(renderTimer);
         Services.obs.removeObserver(refreshProfiles, "zds-profiles-changed");
         Services.obs.removeObserver(refreshTemplates, "zds-templates-changed");

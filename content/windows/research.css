@@ -33,7 +33,8 @@ button:disabled { opacity: .5; cursor: default; }
 button.primary { color: white; background: var(--accent); padding-inline: 19px; font-weight: 600; }
 button.primary:enabled:hover { background: color-mix(in srgb, var(--accent) 88%, #172b56); }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
-select, textarea { display: block; width: 100%; resize: vertical; }
+button.zds-select { background-color: var(--page); color: var(--ink); border: 1px solid var(--edge); }
+select, .zds-select, textarea { display: block; width: 100%; resize: vertical; }
 textarea { max-height: 35vh; }
 p, h1, h2, h3 { margin: 0; overflow-wrap: anywhere; }
 h1, h2, h3 { font-weight: 630; }

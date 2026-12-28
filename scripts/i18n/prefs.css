@@ -1,0 +1,7 @@
+/* Allow all setting categories to stay accessible in compact windows. */
+.tabs {flex-wrap:wrap; gap:0 12px}
+.tabs button {padding:9px 4px; font-size:13px}
+@media(max-width:790px) {
+  .tabs svg {display:none}
+  .tabs {gap:0 8px}
+}

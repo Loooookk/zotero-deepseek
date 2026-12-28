@@ -27,21 +27,32 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
   async startup() {
     try {
       this.ensureDefaultPrefs();
+      this.backup = new DSBackup(this);
+      await this.backup.beforeOpen();
+      this.workspace = new DSWorkspaceState();
+      try { await this.workspace.init(); } catch(e) { Zotero.logError(e); }
       this.archive = new DeepSeekArchive();
       this.chats = new DeepSeekChats(this);
       this.library = new DeepSeekLibrary(this);
       this.discovery = new DeepSeekDiscovery(this);
       this.projects = new DeepSeekProjects(this);
+      this.tracker = new DSTracker(this);
       this.ocr = new DeepSeekOCR(this);
       this.library.tools = new DeepSeekLibraryTools(this.library);
       this.research = new DeepSeekResearch(this);
       this.explore = new DeepSeekExplore(this);
       this.vision = new DeepSeekVision(this);
+      this.visualPrefs = new DSVisualPrefs(this);
+      this.visual = new DSVisual(this);
       this.sidebar = new DeepSeekSidebar(this);
       Zotero.DeepSeek = this;
       this.readerPopup.register();
       this.registerMenus();
       this.sidebar.register();
+      this.tracker.start();
+      this.backup.afterOpen();
+      this.syncService = new DSSyncService(this);
+      try { await this.syncService.start(); } catch(e) { Zotero.logError(e); }
       try { this.library.tools.register(); } catch (e) { Zotero.logError(e); }
       try { this.vision.register(); } catch (e) { Zotero.logError(e); }
       Zotero.debug(
@@ -52,8 +63,11 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
     }
   }
 
-  async shutdown() {
+  async shutdown(reason) {
+    this.api.shutdownPlan?.();
+    try { await this.syncService?.shutdown(); } catch(e) { Zotero.logError(e); }
     this.library?.tools?.shutdown();
+    this.visual?.shutdown();
     this.vision?.unregister();
     this.readerPopup.unregister();
     this.unregisterMenus();
@@ -68,12 +82,15 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
     }
     this._chromeHandle?.destruct();
     this._chromeHandle = null;
+    try { await this.tracker?.shutdown(); } catch(e) { Zotero.logError(e); }
     await this.chats?.shutdown();
     await this.ocr?.shutdown?.();
     await this.projects?.pending;
     await this.archive?.pending;
     await this.library?.history.pending;
     await this.library?.index.pending;
+    await this.workspace?.flush();
+    await this.backup?.close(reason);
     this.sources.clear();
   }
 
@@ -169,6 +186,7 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
           else this.alert("请先选择或打开一篇 PDF。");
         }, items => !isItemMenu || this.selectedTargetItems(items).length === 1),
         command("文献库问答…", (_items, ctx) => this.library.open(ctx, isItemMenu ? "selection" : "library")),
+        command("研究动态…", (_items,ctx) => this.tracker.open(this.library.context(ctx, "library").libraryID)),
         command("查找相似文献…", (items, ctx) => {
           const anchorID = this.selectedDeepItems(items)[0]?.id;
           if (anchorID) this.explore.open({ config: this.library.context(ctx, "library"), scope: "library",
@@ -196,6 +214,7 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
       menus.push(command("管理快捷提问…", () => this.openPrefs("templates")));
       menus.push(command("自定义侧边栏…", (_items, ctx) => this.sidebar.openLayout(ctx.tabType)));
       menus.push(command("用量与费用…", () => this.openPrefs("usage")));
+      menus.push(command("数据与备份…", () => this.backup.open()));
       menus.push(command("设置…", () => this.openPrefs()));
       return {
         menuType: "submenu",
@@ -400,7 +419,9 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
       lang, id, profile, modelLabel: profile.label, system,
       usage: () => total,
       chat: options => {
-        if (this.api.profileInfo(id).model !== profile.model) {
+        const current = this.api.profileInfo(id);
+        if (current.model !== profile.model || current.baseUrl !== profile.baseUrl ||
+            current.provider !== profile.provider || current.thinking?.type !== profile.thinking?.type) {
           throw new Error("任务执行期间模型已更改，请重新开始。");
         }
         return this.api.chat({
@@ -425,7 +446,9 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
       source = await DeepSeekReading.withSelection(this, item, source, history.at(-1).selection, timeoutMs, signal);
     }
     if (signal?.aborted) return;
-    const paper = this.prompts.qaPaperBlock(source.meta, source.fulltext);
+    const visual = await this.visual?.enrich({ scope:"qa", task, docs:[{...source,itemID}],
+      question:history.at(-1).content,signal,onProgress });
+    const paper = this.prompts.qaPaperBlock(source.meta, source.fulltext) + (visual?.text || "");
     // 已保存的依据片段只供本地定位。换模型时不会重发旧的引文、密钥或模型配置。
     const recent = history.slice(-41).map(({ role, content }) => ({
       role, content: role === "assistant" ? this.citations.expand(content).replace(/\[P\d+\.\d+\]/g, "") : content,
@@ -437,7 +460,7 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
       signal, onDelta, timeoutMs: 180000,
     });
     return {
-      answer, modelLabel: task.modelLabel, sourceLabel: source.sourceLabel, usage: task.usage(),
+      answer, visual:visual?.summary, modelLabel: task.modelLabel, sourceLabel: source.sourceLabel, usage: task.usage(),
       citations: this.citations.collect(answer, source),
     };
   }
@@ -485,7 +508,7 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
       null,
       "chrome://zdsfinal/content/windows/prefs.xhtml",
       "zoterodeepseek-prefs",
-      "chrome,alwaysRaised,centerscreen,resizable=yes,width=790,height=690",
+      "chrome,centerscreen,resizable=yes,width=790,height=690",
       null
     );
   }
@@ -551,11 +574,13 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
       }
     }
     const started = Date.now();
-    const { result, sections } = await DeepSeekDeep.run(plan, { task, signal, onProgress, onDelta });
+    const visual = await this.visual?.enrich({ scope:"analysis", task, docs:papers,
+      question:mode==="compare"?"比较各篇论文的图像、实验条件、结果及局限。":"总结全文图像中的实验方法、主要结果、定量证据与局限。",signal,onProgress });
+    const { result, sections } = await DeepSeekDeep.run(plan, { task, signal, onProgress, onDelta, visualText:visual?.text });
     const multi = mode === "compare";
     const content = JSON.stringify([result, sections]);
     return {
-      kind: mode, result, sections, modelLabel: task.modelLabel, elapsedMs: Date.now() - started,
+      kind: mode, result, sections, visual:visual?.summary, modelLabel: task.modelLabel, elapsedMs: Date.now() - started,
       meta: multi ? { compareCount: papers.length, titles: papers.map(p => p.meta.title) } : papers[0].meta,
       fulltextChars: papers.reduce((n, p) => n + p.fulltext.length, 0),
       sourceID: multi ? papers.map(p => p.sourceID) : papers[0].sourceID,
@@ -574,9 +599,9 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
 
   async runQuick({ mode, itemID, text, ids, onProgress, onDelta, signal }, task) {
     const { lang, modelLabel } = task;
-    let source;
+    let source, visual;
     const chat = options => task.chat({
-      ...options, system: task.system(options.system, source), onDelta, signal,
+      ...options, user:options.user + (visual?.text || ""), system: task.system(options.system, source), onDelta, signal,
     });
     const extraIds = ids || null;
     const say = (msg) => {
@@ -663,6 +688,8 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
       }
       say("已读取 " + entries.length + " 篇文献，正在生成对比表…");
       const t0c = Date.now();
+      visual = await this.visual?.enrich({scope:"analysis", task,
+        docs:entries.map(e=>({itemID:e.id,meta:e.meta})),question:"比较各篇论文图像中的方法、测量条件、结果及局限。",signal,onProgress});
       const content = await chat({
         system: this.prompts.compareSystem(lang),
         user: this.prompts.compareUser(entries, lang),
@@ -676,7 +703,7 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
         result = { invalid: true, raw: content };
       }
       return {
-        kind: "compare", modelLabel, sourceLabel: "摘要与元数据",
+        kind: "compare", visual:visual?.summary, modelLabel, sourceLabel: "摘要与元数据",
         meta: {
           compareCount: entries.length,
           titles: entries.map((e) => e.meta.title),
@@ -698,6 +725,9 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
     const fulltextTimeout = parseInt(this.api.getPref("fulltextTimeout", "20"), 10);
     source = await this.sources.read(item, mode, fulltextTimeout * 1000, signal);
     const { meta, fulltext } = source;
+    visual = await this.visual?.enrich({scope:"analysis", task, docs:[{...source,itemID}],
+      question:({summary:"概括实验图表中的主要结果与局限。",methods:"提取图表反映的实验方法、样品、参数与测量条件。",
+        innovations:"结合图表找出创新点及其证据和局限。"})[mode],signal,onProgress});
     if (fulltext) {
       say("已获取全文约 " + fulltext.length.toLocaleString() + " 字符，正在分析…");
     } else {
@@ -752,7 +782,7 @@ var ZoteroDeepSeek = class ZoteroDeepSeek {
     }
 
     return {
-      kind: mode, modelLabel,
+      kind: mode, modelLabel, visual:visual?.summary,
       sourceLabel: source.sourceLabel,
       sourceID: source.sourceID,
       citations: this.citations.collect(content, source),

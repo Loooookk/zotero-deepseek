@@ -7,7 +7,7 @@ body { grid-template-rows: auto minmax(0,1fr) auto; }
 #scope-name { margin-left: auto; color: var(--muted); font-size: 12px; overflow: hidden; max-width: 28vw; text-overflow: ellipsis; white-space: nowrap; }
 main { min-height: 0; display: grid; grid-template-columns: clamp(230px,26vw,320px) 1fr; }
 #papers { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--edge); background: var(--bar); padding: 15px 11px 7px; }
-#filter, #new-name, select { font: inherit; font-size: 13px; padding: 8px 27px 8px 10px; border: 1px solid var(--edge); border-radius: 8px; background-color: var(--page); color: var(--ink); max-width: 235px; }
+#filter, #new-name, select, button.zds-select { font: inherit; font-size: 13px; padding: 8px 27px 8px 10px; border: 1px solid var(--edge); border-radius: 8px; background-color: var(--page); color: var(--ink); max-width: 235px; }
 #filter { margin-inline: 5px; max-width: none; }
 #papers > .row { padding: 6px; font-size: 12px; color: var(--muted); gap: 3px; min-height: 36px; }
 #total { margin-right: auto; }

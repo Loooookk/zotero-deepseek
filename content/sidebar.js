@@ -145,10 +145,11 @@ var DeepSeekSidebar = class DeepSeekSidebar {
     if (this.documents.has(doc)) return;
     this.plugin.registerChrome();
     doc.l10n.addResourceIds(["zoterodeepseek.ftl"]);
-    const styles = ["chat.css", "markdown.css"].map(file => {
+    // 热更新后 Zotero 主窗口仍会复用上个版本的样式缓存。按版本加载侧栏及菜单。
+    const styles = ["select-menu.css", "edit-menu.css", "chat.css", "markdown.css"].map(file => {
       const link = doc.createElementNS("http://www.w3.org/1999/xhtml", "link");
       link.rel = "stylesheet";
-      link.href = "chrome://zdsfinal/content/" + file;
+      link.href = "chrome://zdsfinal/content/" + file + "?v=" + encodeURIComponent(this.plugin.version);
       (doc.head || doc.documentElement).appendChild(link);
       return link;
     });
@@ -172,12 +173,46 @@ var DeepSeekSidebar = class DeepSeekSidebar {
     }
   }
 
+  // Zotero 把右侧各栏目放在同一个滚动容器里。问答栏滚到顶部时应恰好占满
+  // 一屏。用栏内相对坐标测量标题，翻阅其他栏目时不改变高度或滚动位置。
+  fitReader(body) {
+    const details = body.closest("item-details");
+    if (details?.tabType !== "reader") return;
+    const viewport = body.closest(".zotero-view-item");
+    const section = body.closest("collapsible-section");
+    const panel = body.querySelector(".zds-panel");
+    const pane = section?.parentElement;
+    if (!viewport || !panel || pane?.parentElement !== viewport) return;
+    const win = body.ownerDocument.defaultView;
+    const update = () => {
+      if (!panel.isConnected || !viewport.clientHeight) return;
+      const box = panel.getBoundingClientRect();
+      if (!box.width) return;
+      const paneTop = pane.getBoundingClientRect().top;
+      // 拖窄分栏时，上方字段可能折行，在标题前多占一行。仅扣除贴近顶部的这点偏移。
+      const inset = paneTop - viewport.getBoundingClientRect?.().top;
+      const top = box.top - paneTop + (inset > 1 && inset <= 48 ? inset : 0);
+      const style = win.getComputedStyle(section);
+      const bottom = (parseFloat(style.paddingBottom) || 0) + (parseFloat(style.borderBottomWidth) || 0);
+      const size = Math.max(280, Math.floor(viewport.clientHeight - top - bottom)) + "px";
+      if (panel.style.getPropertyValue("--zds-reader-height") !== size) {
+        panel.style.setProperty("--zds-reader-height", size);
+      }
+    };
+    // 只观察宿主可用区域和折叠栏标题。侧栏自身、输入框和回答增长都不触发重新测量。
+    const observer = new win.ResizeObserver(update);
+    observer.observe(viewport);
+    const header = section.querySelector(".head");
+    if (header) observer.observe(header);
+    return observer;
+  }
+
   mount(body, itemID) {
     const current = this.views.get(body);
     if (current?.itemID === itemID) return current.ui;
     this.unmount(body);
     const ui = this.plugin.chatUI.mount(body, itemID, { standalone: false });
-    this.views.set(body, { itemID, ui });
+    this.views.set(body, { itemID, ui, sizeObserver: this.fitReader(body) });
     return ui;
   }
 
@@ -185,6 +220,7 @@ var DeepSeekSidebar = class DeepSeekSidebar {
     const current = this.views.get(body);
     if (current) {
       this.views.delete(body);
+      current.sizeObserver?.disconnect();
       current.ui.destroy();
     }
   }

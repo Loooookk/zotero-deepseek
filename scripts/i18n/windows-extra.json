@@ -1,0 +1,29 @@
+{
+  "content/windows/workspace.js": {
+    "\"Reading status · \" + readingStatus": "\"Reading status · \" + ({\"未读\":\"Unread\",\"精读\":\"Close reading\",\"已总结\":\"Summarized\",\"待复查\":\"Review later\"}[readingStatus] || readingStatus)",
+    "addedFrom + \" \" :": "addedFrom :",
+    "from + \"–\" + to + \" \" :": "from + \"–\" + to :",
+    "\"Through \" + to + \" \" :": "\"Through \" + to :"
+  },
+  "content/windows/projects.js": {
+    "/^(证据矩阵|深度研究|引文核查) · /": "/^(证据矩阵|深度研究|引文核查|Evidence Matrix|In-Depth Research|In-depth review|Citation Check) · /i",
+    "\"」（\"": "\"” (\"",
+    "\"New Only · \" + pending.length + \" papers\"": "\"New Only · \" + pending.length",
+    "\"All \" + skipped + \" selected records are already in “\"": "(skipped === 1 ? \"The selected record is already in “\" : \"All \" + skipped + \" selected records are already in “\")",
+    "added + \" papers\"": "added + (added === 1 ? \" paper\" : \" papers\")",
+    "count + \" papers.\"": "count + (count === 1 ? \" paper.\" : \" papers.\")",
+    "skipped + \" existing records\"": "skipped + (skipped === 1 ? \" existing record\" : \" existing records\")"
+  },
+  "content/windows/discovery.js": {
+    "new Date(addedTime).toLocaleDateString(\"zh-CN\") + \" (date added)\"": "\"Added \" + new Date(addedTime).toLocaleDateString(\"zh-CN\")",
+    "\" Token\"": "\" tokens\"",
+    "\"Preview screening · \" + size + \" papers\"": "\"Preview Screening · \" + size",
+    "\"Add to Project · \" + fresh + \" papers\"": "\"Add to Project · \" + fresh",
+    "\"Selected · \" + selected.size + \" papers\"": "\"Selected · \" + selected.size",
+    "\"Select all \" + group.length + \" papers\"": "\"Select All · \" + group.length",
+    "\"Screen \" + batch.length + \" papers\"": "\"Screen · \" + batch.length",
+    "\"After filtering · \" + filtered.length + \" papers\"": "\"After filtering · \" + filtered.length",
+    "\" · Local matches · \" + matches.length + \" papers. \"": "\" · Local matches · \" + matches.length + \". \"",
+    "skipped + \" records\"": "skipped + (skipped === 1 ? \" record\" : \" records\")"
+  }
+}

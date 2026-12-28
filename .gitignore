@@ -1,3 +1,4 @@
 *.xpi
 *.pyzip
 .DS_Store
+__pycache__/

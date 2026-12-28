@@ -106,10 +106,18 @@ var ZDSWorkspace = class {
     topic.setAttribute("aria-label", "收藏主题");
     topic.maxLength = 60;
     topic.placeholder = "主题，如研究方法";
-    topic.setAttribute("list", "saved-topics");
-    const datalist = add(bottom, "datalist", "");
-    datalist.id = "saved-topics";
-    for (const name of topics) add(datalist, "option", "", name).value = name;
+    if (topics.length) {
+      const history = add(bottom, "select", "fav-history");
+      history.setAttribute("aria-label", "选择已有主题");
+      history.dataset.action = "true";
+      add(history, "option", "", "已有主题").value = "";
+      for (const name of topics) add(history, "option", "", name).value = name;
+      history.onchange = () => {
+        if (history.value) topic.value = history.value;
+        history.value = "";
+        topic.focus();
+      };
+    }
     const submit = add(bottom, "button", "fav-confirm", turn ? "保存收藏" : "更新主题");
     const remove = add(bottom, "button", "fav-remove", "取消收藏");
     remove.hidden = !!turn;
@@ -117,6 +125,8 @@ var ZDSWorkspace = class {
     const show = data => {
       const card = add(box, "article", "fav-entry");
       add(card, "h3", "", data.question);
+      add(card, "p", "answer-time", (data.response.modelLabel || "模型未记录") + " · " +
+        lib.answerContext.time(data.response.generatedAt));
       const answer = add(card, "div", "zds-md");
       lib.render(answer, data.response, text => { status.textContent = text; });
       const copy = add(card, "button", "fav-copy", "复制回答与来源");

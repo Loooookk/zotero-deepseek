@@ -27,6 +27,11 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     return button;
   }
 
+  const planUse = node("div", "plan-use", "使用 ChatGPT 套餐");
+  planUse.hidden = true;
+  planUse.append(action("管理用量 ↗", "", () => Zotero.launchURL(lib.answerContext.usageURL)));
+  input.before(planUse);
+
   function notice(message = "", error = false) {
     if (destroyed) return;
     $("status").textContent = message;
@@ -42,11 +47,13 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     $("itemType").append(option);
   }
   const filters = () => Object.fromEntries(fieldIDs.map(id => [id, $(id).value.trim()]));
-  // 和现有数字偏好兼容。0 只由“筛选后全部”选项写入。
-  const limit = () => ZDSWorkspace.limit($("limit").value, $("custom-limit").value);
+  // 项目默认全选，沿用本机全量检索。普通文库的固定上限单独保留。
+  const projectScope = () => !!config?.projectID && activeValue?.startsWith("project:");
+  const projectQA = () => projectScope() && $("limit").value === "project";
+  const limit = () => projectQA() ? 0 : ZDSWorkspace.limit($("limit").value, $("custom-limit").value);
   const fullRange = () => limit() === 0;
   const researchMode = () => fullRange() || limit() > 50;
-  const signatureOf = () => JSON.stringify([filters(), limit()]);
+  const signatureOf = () => JSON.stringify([filters(), projectQA() ? "project" : limit()]);
   let tally, tallyTimer, tallyController;
 
   function countScope() {
@@ -88,7 +95,7 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     const count = limit();
     $("limit").dataset.bulk = String(researchMode());
     $("custom-limit").setAttribute("aria-invalid", String(count == null));
-    if (save && count != null) {
+    if (save && count != null && !projectScope()) {
       plugin.api.setPref("libraryLimit", count);
       plugin.api.setPref("libraryCustomMode", custom);
       if (custom) plugin.api.setPref("libraryCustomLimit", count);
@@ -99,13 +106,17 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     }
   }
 
-  function initLimit() {
+  function restoreLimit() {
+    $("project-limit").hidden = !projectScope();
     const saved = ZDSWorkspace.limit(String(plugin.api.getPref("libraryLimit", 12))) ?? 12;
     const custom = saved > 0 && (plugin.api.getPref("libraryCustomMode", false) ||
       !Array.from($("limit").options).some(o => o.value === String(saved)));
-    $("limit").value = custom ? "custom" : String(saved);
+    $("limit").value = projectScope() ? "project" : custom ? "custom" : String(saved);
     $("custom-limit").value = custom ? String(saved) : String(plugin.api.getPref("libraryCustomLimit", ""));
     setLimit(false);
+  }
+  function initLimit() {
+    restoreLimit();
     $("limit").addEventListener("change", () => {
       setLimit(true);
       if ($("limit").value === "custom") {
@@ -230,6 +241,7 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     return names.length;
   }
   function updateFilters() {
+    if (session) locationState?.set(historyPlace() + "/filters", filters());
     const active = filterLabel();
     const signature = signatureOf();
     if (signature !== session.filterKey) {
@@ -265,7 +277,7 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     $("btn-filter").setAttribute("aria-expanded", "true");
     $("filter-fields").scrollTop = 0;
     positionFilters();
-    $("limit").focus();
+    (window.zdsMenus?.triggers.get($("limit")) || $("limit")).focus();
     countScope();
   });
   bind("filter-close", () => closeFilters(true));
@@ -281,12 +293,14 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
   });
   bind("btn-reset", () => {
     for (const id of fieldIDs) $(id).value = "";
+    window.zdsMenus?.sync();
     ZDSDiscovery.dateControls("");
     updateFilters();
   });
   $("added").addEventListener("change", () => ZDSDiscovery.dateControls(""));
   for (const id of fieldIDs) $(id).addEventListener($(id).localName === "select" ? "change" : "input", updateFilters);
   initLimit();
+  window.zdsMenus?.sync();
   $("method").addEventListener("change", updateFilters);
   $("long-context").addEventListener("change", privacy);
 
@@ -433,6 +447,8 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     let plan;
     const query = lastQuestion();
     if (!query) throw new Error("请先在输入框中填写要检索的问题。");
+    const services = plugin.api.listProfiles().filter(p => plugin.api.profileInfo(p.id).provider !== "chatgpt");
+    if (!services.length) return notice("ChatGPT 套餐不提供向量和精排接口。请添加支持这些接口的 API 配置，或使用本地检索。", true);
     openPanel("增强检索", "预览请求", async signal => {
       if (!plan) {
         const [methodName, target] = method.value.split("-");
@@ -494,9 +510,9 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
       ["rerank-hits", "Reranker 精排 · 仅已勾选的来源及片段"],
     ]);
     if (choices().length) method.value = "rerank-hits";
-    const profile = field("检索服务", "select", plugin.api.listProfiles().map(p =>
+    const profile = field("检索服务", "select", services.map(p =>
       [p.id, p.name + " · " + plugin.api.profileInfo(p.id).baseUrl]));
-    profile.value = model.value;
+    profile.value = services.find(p => p.id === model.value)?.id || services[0].id;
     const code = field("模型 ID", "input");
     const fill = () => { code.value = plugin.api.profileInfo(profile.value).model; };
     profile.addEventListener("change", fill);
@@ -641,11 +657,13 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     $("btn-clear").disabled = locked || !(session.turns.length || session.preview);
     $("btn-stop").hidden = !current || ["clear", "save"].includes(current.kind);
     $("btn-search").hidden = $("btn-send").hidden = !!current;
-    const study = researchMode(), invalid = limit() == null;
+    const study = researchMode() && !projectQA(), invalid = limit() == null;
+    $("project-mode").disabled = locked;
     $("btn-send").disabled = locked || invalid || !input.value.trim() || !model.value || noEnhancedMatch(input.value) || (session.manual && !picked().length);
-    $("send-label").textContent = study ? "预览分析" : "提问";
+    $("send-label").textContent = projectQA() ? "预览提问" : study ? "预览分析" : "提问";
     $("btn-send").dataset.bulk = String(study);
     $("btn-send").title = invalid ? "请输入正整数上限" : noEnhancedMatch(input.value) ? "没有候选达到阈值，请先重新检索" :
+      projectQA() ? "先在本机检索范围内的每篇文献，确认后一次提问，保留问答历史" :
       study ? "先在本机准备文献，再预览逐篇分析任务，确认前不调用模型" :
       session.manual ? "仅使用勾选的 " + picked().length + " 篇文献" : "Enter 提问，Shift + Enter 换行";
     $("btn-search").disabled = locked || invalid || (!fullRange() && !input.value.trim());
@@ -677,14 +695,20 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
 
   function privacy() {
     model.title = model.selectedOptions[0]?.textContent || "选择模型";
-    if (researchMode()) {
+    planUse.hidden = !model.value || plugin.api.profileInfo(model.value).provider !== "chatgpt";
+    if (researchMode() && !projectQA()) {
       $("privacy").textContent = "先在本机准备，再核对资料和请求量。确认后逐篇分析，不附带旧对话。";
       return;
     }
     let host;
     try { host = new URL(plugin.api.profileInfo(model.value).baseUrl).host; } catch {}
-    $("privacy").textContent = "本地检索离线运行。提问将问题、" + ($("long-context").checked ? "早期话题及最近四轮问答节选" : "最近两次问题节选") + "和候选证据发送至" +
+    $("privacy").textContent = (projectQA() ? "确认后发送问题、" : "本地检索离线运行。提问将问题、") + ($("long-context").checked ? "早期话题及最近四轮问答节选" : "最近两次问题节选") + (projectQA() ? "和每篇证据节选至" : "和候选证据发送至") +
       (host ? " " + host : "所选服务") + "。";
+    const p = plugin.visualPrefs?.read();
+    if (p?.enabled && p.mode !== "text" && p.scopes.library && model.value &&
+        plugin.visualPrefs.capability(plugin.api.profileInfo(model.value))==="yes") {
+      $("privacy").textContent += p.preview ? "图页另行预览。" : "图页可直接发送。";
+    }
   }
 
   function showSources(show) {
@@ -763,6 +787,9 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     const size = 50;
     const pages = Math.max(1, Math.ceil(hits.length / size));
     sourcesPage = Math.max(1, Math.min(pages, Math.floor(next) || 1));
+    if (session.id && hits.length && !current) {
+      locationState?.set(historyPlace() + "/" + session.id + "/evidence", sourcesPage);
+    }
     $("source-pages").hidden = pages <= 1;
     $("source-page").value = String(sourcesPage);
     $("source-page").max = String(pages);
@@ -857,13 +884,15 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     const { row, answer, meta, content } = newTurn(question);
     content.classList.remove("streaming");
     content.classList.add("zds-md");
-    meta.append(node("span", "", response.modelLabel));
+    meta.append(node("span", "", response.modelLabel || "模型未记录"),
+      node("span", "answer-time", lib.answerContext.time(response.generatedAt)));
     if (response.usage) {
       const usage = action(plugin.usage.label(response.usage), "usage", () => plugin.openPrefs("usage"));
       usage.title = plugin.usage.detail(response.usage);
       meta.append(usage);
     }
     lib.render(content, response, notice, previewPassage);
+    plugin.visual?.mount(answer,response.visual,config.libraryID);
     const tools = node("div", "answer-tools");
     tools.append(action("复制回答", "copy", () => {
       Zotero.Utilities.Internal.copyTextToClipboard(lib.format(response));
@@ -881,7 +910,27 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
   }
 
   const labels = { hybrid: "混合检索", semantic: "向量语义", keyword: "关键词" };
-  const drafts = new Map();
+  const locationState = plugin.workspace;
+  const historyPlace = () => "library/" + lib.history.sessionKey(config, scope);
+  const draftKey = id => historyPlace() + "/" + (id || "new") + "/draft";
+  const storedDraft = id => {
+    const text = locationState?.get(draftKey(id), "");
+    return typeof text === "string" ? text : "";
+  };
+  function rememberChat() {
+    locationState?.set(historyPlace(), session.id || "");
+  }
+  function saveInput() {
+    if (!session || !locationState) return;
+    session.draft = input.value;
+    locationState.set(draftKey(session.id), input.value || null);
+    rememberChat();
+  }
+  function newChat() {
+    // 新会话只清除本范围新建窗口里的草稿，保留已保存历史下的独立输入。
+    locationState?.set(draftKey(), null);
+    display(blank());
+  }
   let busy = false, entries = [];
   const blank = () => ({ draft: "", preview: null, turns: [] });
 
@@ -917,8 +966,9 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     $("history-list").replaceChildren(...rows);
   }
 
-  function display(next) {
+  function display(next, remember = true) {
     session = next;
+    if (remember) rememberChat();
     // 历史回答可以查看，不让旧记录的来源取代新的上限或全量模式。
     if (session.manual == null && (researchMode() || session.preview?.result?.hits?.length > limit() ||
         session.preview?.result?.checked?.length > limit())) session.preview = null;
@@ -941,11 +991,16 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     follow = true;
     $("welcome").hidden = !!session.turns.length;
     $("messages").replaceChildren(...session.turns.map(renderTurn));
-    sources(session.preview);
+    const sourcePage = session.id && locationState?.get(historyPlace() + "/" + session.id + "/evidence");
+    sources(session.preview, false, false, Number.isSafeInteger(sourcePage) ? sourcePage : 1);
     if (narrow.matches) showSources(false);
     notice(session.unsaved ? "当前对话尚未保存，请重试。" : "", !!session.unsaved);
     setInput(session.draft);
-    bottom();
+    const top = session.id && locationState?.get(historyPlace() + "/" + session.id + "/top");
+    if (Number.isFinite(top) && top >= 0) {
+      follow = false;
+      scroll.scrollTop = top;
+    } else bottom();
   }
 
   async function historyTask(fn) {
@@ -967,21 +1022,24 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     const stored = await lib.history.load(config, scope, id);
     if (destroyed) return;
     if (!stored) throw new Error("找不到这段对话，请刷新历史记录。");
-    display({ ...stored, draft: drafts.get(id) || "", preview: stored.turns.at(-1).response });
+    display({ ...stored, draft: storedDraft(id), preview: stored.turns.at(-1).response });
   }
 
   function loadSession(id) {
     if (session.unsaved) return notice("请先重试保存当前对话。", true);
     if (session.id === id) { toggleHistory(false); input.focus(); return; }
-    if (session.id) drafts.set(session.id, input.value);
+    saveInput();
     return historyTask(() => restore(id));
   }
 
   async function saveSession() {
     session.unsaved = true;
     try {
+      const oldID = session.id;
       const info = await lib.history.save(config, scope, session);
       Object.assign(session, info, { unsaved: false });
+      if (oldID !== session.id) locationState?.set(draftKey(oldID), null);
+      saveInput();
       await associateChat();
     } catch (error) {
       notice("本次回答暂未保存。请在关窗前重试。" + (error.message || ""), true);
@@ -1001,6 +1059,9 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
   const projects = new ZDSProjectsView(plugin, $("projects"), {
     notice, locked: () => !!(current || busy || confirming || destroyed),
     currentProject: () => config?.projectID, picked,
+    beforeRemove: id => {
+      if (config?.projectID === id && session?.unsaved) throw Error("请先保存当前会话。");
+    },
     close: () => toggleProjects(false, true),
     currentChat: () => session?.id && !session.unsaved ? { id: session.id, title: session.title, config, scope } : null,
     select: selectProject, discover: project => discover(project),
@@ -1022,11 +1083,10 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
       if (!next || !next.selection.length || config.selection.some(p => !next.selection.some(q => p.key === q.key))) {
         // 保留原阅读位置与来源快照，不自动扩大到整库或带入新增文献。
         custom.set(config.libraryID, config.selection);
-        config = { ...config, projectID: undefined, projectTitle: undefined };
-        activeValue = "custom";
-        drawRanges();
-        describeObject();
-        notice("当前对话保留原文献范围。请从项目里重新选择需要的文献。");
+        // 原项目的历史、草稿不能挂到新范围下，保留旧会话指针供原项目恢复。
+        showScope({ ...config, projectID: undefined, projectTitle: undefined }, scope, "custom", blank());
+        notice(next ? "项目成员已变化。已保留原文献范围和历史，请重新选择需要的文献。" :
+          "项目已移入回收站。当前保留原文献范围，恢复项目后可查看原问答。");
       } else {
         config.projectTitle = next.title;
         drawRanges();
@@ -1050,19 +1110,19 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
         const next = lib.rangeConfig(origin, target);
         custom.set(origin.libraryID, selection);
         // 选文窗口内可单独调整导入时间。切换临时范围时，避免旧日期误排已确认的文献。
-        for (const id of fieldIDs) $(id).value = chosenFilters[id] || "";
-        ZDSDiscovery.dateControls("");
-        showScope(next, target.scope, "custom", blank());
+        showScope(next, target.scope, "custom", blank(), chosenFilters);
         notice("已切换到勾选的文献。若要逐篇处理，请在筛选中选择「筛选后全部」。");
       },
-      async added(next, change) {
+      async added(result) {
         if (destroyed) return;
+        const next = result.project;
         projects.search.value = "";
         projects.section = "papers";
         toggleProjects(true);
         await projects.refresh(next.id);
-        notice("「" + next.title + "」新增 " + change + " 篇，共 " + next.selection.length +
-          " 篇。原问答范围保持不变，点击「用于问答」可切换到项目。");
+        const message = ZDSProjectsView.additionMessage(result);
+        projects.message(message);
+        notice(message + "原问答范围保持不变，点击「用于问答」可切换到项目。");
       },
     });
   }
@@ -1075,7 +1135,7 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     if (remember && !compact.matches) plugin.api.setPref("projectsOpen", open);
     if (open) {
       if (narrow.matches) showSources(false);
-      projects.refresh();
+      if (!projects.restoring) projects.refresh();
     }
     fitInput();
   }
@@ -1083,7 +1143,17 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
   compact.addEventListener("change", () => toggleProjects(!compact.matches && $("history").hidden &&
     plugin.api.getPref("projectsOpen", true)));
   const projectObserver = (_subject, _topic, data) => {
-    if (!destroyed && String(config?.libraryID) === data) projects.refresh();
+    if (destroyed || String(config?.libraryID) !== data) return;
+    const previous = config;
+    projects.refresh().then(async () => {
+      if (destroyed || previous !== config || !config?.projectID || current || busy || session?.unsaved) return;
+      // 仅在回收站确认有对应项目时切换范围，读取失败或项目尚未同步时保留原会话。
+      if (projects.entries.some(p => p.id === config.projectID)) return;
+      const deleted = await plugin.projects.trash(config.libraryID);
+      if (destroyed || previous !== config || current || busy || session?.unsaved) return;
+      const match = deleted.find(p => p.id === config.projectID);
+      if (match) await projects.cb.onChange(null, match);
+    }).catch(e => { if (!destroyed) notice(e.message || "项目状态未更新。", true); });
   };
   Services.obs.addObserver(projectObserver, "zds-project-change");
 
@@ -1096,7 +1166,6 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     Object.assign(next, { projectID: project.id, projectTitle: project.title, onlyNew });
     if (compact.matches) toggleProjects(false);
     if (onlyNew) {
-      if (session.id) drafts.set(session.id, input.value);
       showScope(next, target.scope, "project:" + project.id, blank());
       await run("batch");
     } else showScope(next, target.scope, "project:" + project.id);
@@ -1134,7 +1203,7 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
       const customTitle = ("分支 · " + turn.question).slice(0, 150);
       const saved = await lib.history.save(config, scope, { turns, customTitle });
       if (destroyed) return;
-      if (session.id) drafts.set(session.id, input.value);
+      saveInput();
       display({ ...saved, turns, draft: "", preview: turns.at(-1).response });
       notice("已从这条回答建立独立分支。继续提问不会改变原对话。");
       await associateChat();
@@ -1170,28 +1239,47 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
         if (focus.length) mode = "本次仅问文献 " + focus.map(hit => hit.number).join("、") + " · 已勾选 " + selected + " 篇";
       } catch { mode = "编号不在已勾选来源中 · 请核对"; }
     }
-    if (researchMode()) mode += " · 逐篇分析";
-    if (!fixed && fullRange() && !label) mode += " · 未设筛选";
+    if (projectQA() && !manual) {
+      const count = Number.isInteger(tally) ? tally : label ? "…" : config.selection.length;
+      mode = (label ? "筛选后全部 " : config.onlyNew ? "全部待分析 " : "全项目问答 · ") + count + " 篇";
+    } else if (researchMode() && !projectQA()) mode += " · 逐篇分析";
+    if (!fixed && fullRange() && !projectQA() && !label) mode += " · 未设筛选";
     if (typeof tally === "string" && !fixed) mode = tally;
     if (!manual && !fixed && session.locks.size) mode += " · 已锁定 " + session.locks.size + " 篇";
-    button.querySelector("span").textContent = mode + "  ·  " + range;
+    button.querySelector("span").textContent = mode + "  ·  " +
+      (projectQA() && !manual && !label ? config.projectTitle : range);
     button.title = mode + "\n" + range + "\n点击查看提问范围和实际来源";
     button.classList.toggle("checked", !!fixed || researchMode());
     button.classList.toggle("invalid", limit() == null || (typeof tally === "string" && !fixed));
+    $("project-mode").hidden = !projectScope();
+    $("project-mode").textContent = projectQA() ? "快速问答" : "范围全部";
+    $("project-mode").title = projectQA() ? "按相关性选择候选，可在筛选里修改上限" : "保留范围内所有符合筛选条件的文献";
     $("object-reset").textContent = fullRange() ? "恢复全部" : "改为自动";
     $("object-reset").hidden = !manual;
     const batch = session.preview?.result?.projectBatch && config.projectID;
     $("project-start").hidden = !batch;
     $("examples").hidden = !!batch;
     $("intro").querySelector("h2").textContent = batch ? config.projectTitle :
-      researchMode() ? "逐篇分析文献" : "从文献中查找证据";
+      projectQA() ? config.projectTitle : researchMode() ? "逐篇分析文献" : "从文献中查找证据";
     $("intro").querySelector("p").textContent = batch ?
       "已在本机准备 " + choices().length + " 篇待分析文献。核对来源后可直接提问，或选择研究工具。" :
+      projectQA() ? "对范围内所有文献提问，每篇保留题录及可用的证据节选。确认前不会发送。需要逐篇精读时，可在筛选中选择逐篇分析。" :
       fullRange() ? "逐篇处理筛选结果。输入问题后，可先核对文献和预估费用。" :
       researchMode() ? "按相关性最多选取 " + limit() + " 篇。核对后逐篇提取证据，再综合回答。" :
       "直接提问，或先在本机检索，看看哪些文献值得读。";
   }
 
+  bind("project-mode", () => {
+    if (!projectScope() || current || confirming || busy) return;
+    const quick = projectQA();
+    const pref = Number(plugin.api.getPref("libraryLimit", 12));
+    const cap = pref > 0 && pref <= 50 && Number.isInteger(pref) ? String(pref) : "12";
+    $("limit").value = !quick ? "project" : Array.from($("limit").options).some(o => o.value === cap) ? cap : "custom";
+    if ($("limit").value === "custom") $("custom-limit").value = cap;
+    setLimit(true);
+    window.zdsMenus?.sync();
+    notice(quick ? "快速问答会在当前范围中按相关性选择最多 " + cap + " 篇。" : "已切回项目范围内全部符合筛选条件的文献。");
+  });
   bind("object-reset", () => {
     session.locks.clear();
     sources(null);
@@ -1220,7 +1308,8 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     const summary = node("p", "summary-block", "起始范围  " + title + "\n筛选条件  " + (label || "未设置") +
       "\n" + (fixed ? "本次使用  " + selected.length + " 篇来源" : fullRange() ? "筛选后全部  不设篇数上限" : "自动检索  最多 " + limit() + " 篇候选"));
     body.append(summary);
-    if (researchMode()) body.append(node("p", "", "先逐篇提取证据，再分批综合。核对模型、费用和来源后才开始。没有可用 PDF 正文的文献只能提供题录或摘要。"));
+    if (projectQA()) body.append(node("p", "", "每篇保留题录及可用的摘要和 PDF 节选，核对后一次提问。可在来源栏缩小范围，或切换到快速问答。"));
+    else if (researchMode()) body.append(node("p", "", "先逐篇提取证据，再分批综合。核对模型、费用和来源后才开始。没有可用 PDF 正文的文献只能提供题录或摘要。"));
     if (fixed) {
       if (!researchMode()) body.append(node("p", "", "仅使用右侧选中的来源。按文献编号追问时，还会缩小到你指定的文献。"));
       let next = 0;
@@ -1322,7 +1411,7 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     }
   }
 
-  function openRanges(next) {
+  async function openRanges(next, initial = false) {
     if (current || busy || document.querySelector("dialog[open]")) {
       notice("仍有任务进行中，请完成或停止后再切换范围。");
       return;
@@ -1332,7 +1421,20 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     groups = [];
     store = new ZDSRangeStore(plugin, origin.libraryID);
     libraryItems = next.selection.length > 1 ? next.selection : lib.librarySelection(next.libraryID);
-    showScope(next, next.selected, next.selected);
+    let resume, missing = false;
+    if (initial && next.selected === "library" && locationState?.get("library-range/" + next.libraryID)) {
+      busy = true;
+      document.body.inert = true;
+      try { resume = await locationState.resumeRange(next, plugin); }
+      catch { missing = true; }
+      finally { busy = false; document.body.inert = false; }
+      if (destroyed) return;
+    }
+    if (resume) {
+      if (resume.value === "custom") custom.set(next.libraryID, resume.config.selection);
+      showScope(resume.config, resume.scope, resume.value);
+    } else showScope(next, next.selected, next.selected);
+    if (missing) notice("原文献范围已变化，当前为整个文库。请在提问前重新选择范围。", true);
     projects.setLibrary(next.libraryID);
     refreshRanges();
   }
@@ -1397,27 +1499,42 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     }
   }
 
-  function showScope(nextConfig, nextScope, value, explicit) {
-    if (session) session.draft = input.value;
+  function showScope(nextConfig, nextScope, value, explicit, suppliedFilters) {
+    if (session) saveInput();
     confirming = null;
     clearTimeout(historyTimer);
     ++historyGeneration;
     config = nextConfig;
     scope = nextScope;
+    const leavingProject = activeValue?.startsWith("project:");
     activeValue = value;
+    if (leavingProject || projectScope()) restoreLimit();
+    locationState?.saveRange(config, scope);
+    // 筛选器跟随实际文库和范围，自选窗口刚确认的筛选优先。
+    const filterKey = historyPlace() + "/filters";
+    const saved = suppliedFilters || locationState?.get(filterKey);
+    if (locationState || suppliedFilters) {
+      for (const id of fieldIDs) $(id).value = typeof saved?.[id] === "string" ? saved[id] : "";
+      if (suppliedFilters) locationState?.set(filterKey, filters());
+      window.zdsMenus?.sync();
+      ZDSDiscovery.dateControls("");
+    }
     const key = lib.history.sessionKey(config, scope);
     if (scope === "collection") {
       try { store.remember(config.collectionKey); } catch (e) { Zotero.logError(e); }
     }
     drawRanges();
     projects.render();
-    const cached = explicit ? { ...explicit, draft: drafts.get(explicit.id) || "",
+    const cached = explicit ? { ...explicit, draft: explicit.id ? storedDraft(explicit.id) : "",
       preview: explicit.turns.at(-1)?.response || null } : sessions.get(key);
-    display(cached || blank());
+    const last = locationState?.get(historyPlace());
+    // 先填充空白视图。查找已有历史时不要覆盖上次对话的指针。
+    display(cached || { ...blank(), draft: storedDraft() }, !!cached);
     if (!cached) historyTask(async () => {
       entries = await lib.history.list(config, scope);
       if (destroyed) return;
-      const latest = entries.find(row => !row.projectID || row.projectID === config.projectID);
+      const scoped = entries.filter(row => (row.projectID || "") === (config.projectID || ""));
+      const latest = last === "" ? null : scoped.find(row => row.id === last) || scoped[0];
       if (latest) await restore(latest.id);
       if (entries.skipped) notice("部分历史记录无法读取，已保留原文件。", true);
     });
@@ -1433,6 +1550,37 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     const details = stats.vectorUpdated == null ? "PDF 复用 " + stats.reused + " 份，更新 " + stats.updated :
       "向量索引复用 " + stats.vectorReused + " 份，更新 " + stats.vectorUpdated;
     notice("本地检索 " + stats.done + " / " + stats.total + " 篇 · " + details + " 份");
+  }
+
+  // 在本地确定所有项目来源后，再确认本轮单次请求的范围、目标和大小。
+  function confirmProject({ hits, chars, model, host, imageMode }, signal) {
+    if (destroyed || signal.aborted) return false;
+    $("progress").hidden = true;
+    notice("已在本机准备 " + hits.length + " 篇，等待确认，尚未发送。");
+    return new Promise(resolve => {
+      let accepted = false;
+      const cancel = () => { accepted = false; if (panel.open) panel.close(); resolve(false); };
+      openPanel("项目问答 · 核对 " + hits.length + " 篇", "确认提问", () => { accepted = true; });
+      const pdf = hits.filter(h => h.passages.length).length;
+      const metadata = hits.filter(h => !h.passages.length && !h.abstract?.trim()).length;
+      body.append(node("p", "summary-block", objectText().range + "\n本次纳入 " + hits.length +
+        " 篇，其中 " + pdf + " 篇有 PDF 节选，" + (hits.length - pdf - metadata) +
+        " 篇仅有摘要和题录，" + metadata + " 篇仅有题录。"));
+      body.append(node("p", "", "将向 " + model + (host ? " · " + host : "") +
+        " 发送问题、对话上下文及每篇的题录和可用节选。1 次问答，约 " + chars.toLocaleString() +
+        " 字符，可能消耗较多额度。模型上下文不足或需要逐篇精读时，可在筛选中选择逐篇分析。"));
+      if (imageMode) body.append(node("p","summary-block",imageMode));
+      const list = node("details", "");
+      list.append(node("summary", "", "查看本轮文献清单"));
+      for (const h of hits) list.append(node("p", "", "D" + h.number + "  " + h.title));
+      body.append(list);
+      panel.addEventListener("close", () => {
+        signal.removeEventListener("abort", cancel);
+        if (accepted && !destroyed && !signal.aborted) notice("正在生成回答，完成后核对引用…");
+        resolve(accepted && !destroyed && !signal.aborted);
+      }, { once: true });
+      signal.addEventListener("abort", cancel, { once: true });
+    });
   }
 
   // 大范围任务先锁定一份本地来源清单，复用研究窗口的预览、逐篇保存和分层综合。
@@ -1473,11 +1621,37 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     if (current || confirming || busy || destroyed) return;
     toggleHistory(false);
     if (limit() == null && !["index", "clear"].includes(kind)) return notice("请填写正整数上限，或切换为筛选后全部。", true);
-    if (kind === "ask" && researchMode()) kind = "study";
-    const turns = session.turns;
-    const question = retry ? turns.at(-1)?.question : input.value.trim() || (kind === "study" && config.projectID ? config.projectTitle : "");
+    if (kind === "ask" && researchMode() && !projectQA()) kind = "study";
+    const question = retry ? session.turns.at(-1)?.question : input.value.trim() || (kind === "study" && config.projectID ? config.projectTitle : "");
     const ask = kind === "ask";
     if ((ask || (kind === "search" && !fullRange())) && !question) return;
+    let plan;
+    if (ask) {
+      const original = session;
+      busy = true;
+      try {
+        plan = lib.answerContext.prepare(plugin.api, model.value, original.turns.at(-1)?.response,
+          { owner: window, library: true, retry });
+        if (!plan || destroyed) return;
+        if (session !== original || model.value !== plan.profileID) return notice("对话或模型已变更，请重新提问。", true);
+        if (plan.fresh || (retry && plan.switched)) {
+          if (original.unsaved || !original.id) return notice("请先保存原对话，再切换模型。", true);
+          // 新会话不继承旧的对话、预览、已锁定证据或勾选范围。跨模型重试保留原会话。
+          if (plan.fresh) {
+            display({ ...blank(), draft: question }, false);
+            retry = false;
+          } else {
+            display({ ...blank(), turns: lib.history.copy(original.turns, config.libraryID),
+              draft: input.value, preview: original.turns.at(-1).response }, false);
+          }
+        }
+      } catch (error) {
+        return notice(error.message || "未能核对所选模型，未发送。", true);
+      } finally {
+        busy = false;
+      }
+    }
+    const turns = session.turns;
     const controller = new AbortController();
     const signal = controller.signal;
     const active = () => !destroyed && !signal.aborted;
@@ -1497,6 +1671,8 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     ]);
     controls();
     notice("正在准备本地检索…");
+    const projectID = config.projectID, libraryID = config.libraryID;
+    if (projectID) plugin.projects.busy?.(libraryID, projectID, window, true);
     try {
       if (kind === "clear") {
         notice("正在清除本地索引…");
@@ -1517,7 +1693,7 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
         const result = await lib.projectBatch({ ...opts, query: config.projectTitle });
         if (!active()) return;
         sources({ result, mode: "search", query: config.projectTitle }, true);
-        session.manual = true;
+        session.manual = !projectQA();
         syncPicks();
         notice("已准备 " + result.hits.length + " 篇，尚未发送。" +
           (result.eligible > result.hits.length ? "本批上限 " + limit() + " 篇，完成后可继续。" : "核对来源后可在研究工具中整理矩阵或综述。"));
@@ -1528,10 +1704,11 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
         sources({ result, mode: kind, query: question }, true);
         notice(kind === "index" ? "已更新所选检索方式的本地索引。" :
           researchMode() ? "已在本机准备 " + result.hits.length + " 篇，未请求模型。" +
-            (result.hits.length ? "请核对来源，再点「预览分析」。" : "请调整筛选条件或问题。") :
+            (result.hits.length ? (projectQA() ? "请核对来源，再点「预览提问」。" : "请核对来源，再点「预览分析」。") : "请调整筛选条件或问题。") :
           "本地检索匹配 " + result.matched + " 篇，未请求聊天服务。" + (result.hits.length ? "点击「提问」可生成回答。" : ""));
       } else {
-        const selected = selection(question) || (retry ? turns.at(-1).response.result : null);
+        let selected = selection(question) || (retry ? turns.at(-1).response.result : null);
+        if (projectQA() && !selected?.manual) selected = null;
         pending = newTurn(question);
         $("welcome").hidden = true;
         if (previous) previous.hidden = true;
@@ -1540,12 +1717,13 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
         bottom();
         if (!retry) setInput("");
         const response = await lib.ask({
-          ...opts, selected, question, history, profileID: model.value,
+          ...opts, selected, question, history, profileID: plan.profileID, modelKey: plan.modelKey,
+          confirmProject: projectQA() ? info => confirmProject(info, signal) : null,
           onSources: result => {
             if (!active()) return;
             sources({ result, mode: "search", query: question }, !narrow.matches, !!beforeAsk);
             $("progress").hidden = true;
-            notice(result.hits.length ? "正在生成回答，完成后核对引用…" : "未匹配到相关文献。");
+            notice(result.hits.length ? (projectQA() ? "正在核对本机来源，尚未发送。" : "正在生成回答，完成后核对引用…") : "未匹配到相关文献。");
           },
           onDelta: delta => {
             if (!active()) return;
@@ -1571,6 +1749,7 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     } catch (error) {
       if (active()) notice(error.message || String(error), true);
     } finally {
+      if (projectID) plugin.projects.busy?.(libraryID, projectID, window, false);
       if (!destroyed) {
         if (pending) {
           pending.row.remove();
@@ -1614,8 +1793,12 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
     else if (kind === "chat") historyTask(async () => {
       if (session.id) await lib.history.remove(config, scope, session.id);
       if (destroyed) return;
-      drafts.delete(session.id);
-      display(blank());
+      locationState?.set(draftKey(session.id), null);
+      if (session.id) {
+        locationState?.set(historyPlace() + "/" + session.id + "/top", null);
+        locationState?.set(historyPlace() + "/" + session.id + "/evidence", null);
+      }
+      newChat();
       notice("已删除当前对话。");
     });
   });
@@ -1630,8 +1813,8 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
   }));
   $("btn-new").addEventListener("click", () => {
     if (session.unsaved) return notice("请先重试保存当前对话。", true);
-    if (session.id) drafts.set(session.id, input.value);
-    display(blank());
+    if (session.id) saveInput();
+    newChat();
   });
   $("btn-history").addEventListener("click", () => {
     if (!$("history").hidden) { toggleHistory(false); input.focus(); return; }
@@ -1688,17 +1871,20 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
   $("btn-retry").addEventListener("click", () => run("ask", true));
   $("btn-settings").addEventListener("click", () => plugin.openPrefs());
   model.addEventListener("change", privacy);
-  input.addEventListener("input", () => { fitInput(); controls(); });
+  input.addEventListener("input", () => { saveInput(); fitInput(); controls(); });
   input.addEventListener("keydown", event => {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
     if (!$("btn-send").disabled) run("ask");
   });
   for (const button of $("examples").querySelectorAll("button")) {
-    button.addEventListener("click", () => setInput(button.querySelector("span").textContent));
+    button.addEventListener("click", () => { setInput(button.querySelector("span").textContent); saveInput(); });
   }
   scroll.addEventListener("scroll", () => {
     follow = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 40;
+    if (session?.id && !destroyed && !current && scroll.clientHeight) {
+      locationState?.set(historyPlace() + "/" + session.id + "/top", follow ? null : scroll.scrollTop);
+    }
   });
   narrow.addEventListener("change", () => showSources(!narrow.matches && plugin.api.getPref("sourcesOpen", true)));
   window.addEventListener("keydown", event => {
@@ -1725,6 +1911,6 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
   Services.obs.addObserver(profiles, "zds-profiles-changed");
   profiles();
   showSources(!narrow.matches && plugin.api.getPref("sourcesOpen", true));
-  openRanges(lib.config);
+  openRanges(lib.config, true).catch(error => notice(error.message, true));
   toggleProjects(!compact.matches && plugin.api.getPref("projectsOpen", true));
 })();

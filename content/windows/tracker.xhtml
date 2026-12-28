@@ -1,0 +1,250 @@
+<?xml version="1.0"?>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">
+<head>
+  <title>研究动态 · DeepSeek 助手</title>
+  <meta name="color-scheme" content="light dark"/>
+  <link rel="stylesheet" href="chrome://zdsfinal/content/windows/tracker.css"/>
+  <link rel="stylesheet" href="chrome://zdsfinal/content/select-menu.css"/>
+  <link rel="stylesheet" href="chrome://zdsfinal/content/edit-menu.css"/>
+</head>
+<body>
+  <main>
+    <header>
+      <strong class="brand">研究动态</strong>
+      <div class="choice">
+        <button id="projectToggle" class="trigger" aria-expanded="false" aria-controls="projectMenu" title="切换科研项目">
+          <span id="title">科研项目</span><i class="icon down"></i>
+        </button>
+        <div class="menu" id="projectMenu" hidden="hidden">
+          <div id="library"></div>
+          <div id="projects"></div>
+          <button id="create"><i class="icon plus"></i>新建研究项目</button>
+          <button id="projectTrash">项目回收站</button>
+          <button id="removeProject" hidden="hidden">删除当前项目…</button>
+        </div>
+      </div>
+      <nav id="tabs" aria-label="研究动态">
+        <button data-tab="papers">新论文</button>
+        <button data-tab="versions">发表追踪</button>
+        <button data-tab="settings">追踪设置</button>
+      </nav>
+      <div class="choice" id="more">
+        <button class="trigger" id="moreToggle" aria-expanded="false" aria-controls="moreMenu"><span id="moreName">更多</span><i class="icon down"></i></button>
+        <div class="menu" id="moreMenu" hidden="hidden">
+          <button data-tab="activity">采集记录</button>
+          <button data-tab="coverage">漏检检查</button>
+          <button id="backup">数据与备份</button>
+          <div id="monitor">
+            <div><i></i><b id="mode">本机候选库</b></div>
+            <small id="last">自动更新未开启</small>
+          </div>
+        </div>
+      </div>
+      <div class="row tasks">
+        <button id="cancelAI" hidden="hidden">停止研读</button>
+        <button id="check" class="primary"><i class="icon refresh"></i>立即检查</button>
+        <button id="stop" hidden="hidden">停止检查</button>
+      </div>
+    </header>
+    <section id="empty" class="placeholder">
+      <h2>从一个研究问题开始</h2>
+      <p>新建项目，或在文献库问答中关联已有论文。研究动态会先把网上发现的题录放入本机候选库。</p>
+      <div class="row"><button id="createFirst" class="primary">新建研究项目</button><button id="trashFirst">项目回收站</button></div>
+    </section>
+    <section id="papers" hidden="hidden">
+      <aside id="queue" aria-label="候选列表">
+        <div class="find">
+          <div class="row countLine">
+            <div class="choice">
+              <button class="trigger" id="filterToggle" aria-expanded="false" aria-controls="filterMenu"><span id="filterName">推荐</span><i class="icon down"></i></button>
+              <div class="menu" id="filterMenu" hidden="hidden">
+                <div id="filters"></div><button id="forceEdit">编辑关键词</button>
+              </div>
+            </div>
+            <b id="currentCount"></b><span id="totalCount"></span>
+          </div>
+          <div class="query"><i class="icon magnifier"></i><input type="search" id="search" placeholder="搜索题名、摘要、DOI、作者或来源" aria-label="搜索候选文献"/></div>
+          <div id="forceHint" hidden="hidden" class="row">
+            <label class="option"><input type="checkbox" id="forceRecent"/><span id="forceDays"></span></label>
+            <label class="option" id="forceHideGroup"><input type="checkbox" id="forceHideKnown"/>隐藏项目已有</label>
+          </div>
+        </div>
+        <div id="list"></div>
+        <nav id="pagination" aria-label="结果翻页">
+          <button id="prev" aria-label="上一页"><i class="icon left"></i></button><span id="pages"></span>
+          <button id="next" aria-label="下一页"><i class="icon right"></i></button>
+        </nav>
+      </aside>
+      <div id="reader">
+        <div class="row" id="paperNav">
+          <span id="page"></span>
+          <button id="prevPaper" aria-label="上一篇" title="上一篇"><i class="icon left"></i></button>
+          <button id="nextPaper" aria-label="下一篇" title="下一篇"><i class="icon right"></i></button>
+        </div>
+        <article id="detail"></article>
+        <div id="decision" class="row" hidden="hidden"></div>
+      </div>
+    </section>
+    <section id="versions" class="scroll" hidden="hidden">
+      <div class="row pubHead"><h2>预印本发表追踪</h2><button id="pubReload">刷新本机</button><button id="pubRun" class="primary">联网核查</button></div>
+      <p id="pubHint"></p>
+      <div class="row pubHead"><input type="search" id="pubSearch" placeholder="搜索题名、作者、arXiv 编号或 DOI" aria-label="搜索版本"/><button id="pubSettings">追踪范围</button></div>
+      <div id="pubFilters"></div><div id="pubList"></div>
+    </section>
+    <section id="settings" class="scroll" hidden="hidden">
+      <div class="form">
+        <div id="forceBox">
+          <div class="row">
+            <h2>关键词强制追踪</h2>
+            <label class="option"><input type="checkbox" id="forceEnabled"/>启用</label>
+          </div>
+          <p id="forceSummary">一行一个词。标题、摘要或关键词明确命中时优先保留，不受 AI 评分和普通降权词影响。</p>
+          <div id="forceOptions" hidden="hidden">
+            <div class="grid">
+              <label>关键词及别名<textarea id="forceTerms" rows="4" placeholder="一行一个词，例如 PtBi2"></textarea></label>
+              <label>优先排除的方向<textarea id="forceExclude" rows="4" placeholder="可选，每行一项，例如 fuel cell"></textarea></label>
+            </div>
+            <div class="row forceChecks">
+              <strong>匹配范围</strong>
+              <label class="option"><input type="checkbox" id="forceTitle"/>标题</label>
+              <label class="option"><input type="checkbox" id="forceAbstract"/>摘要</label>
+              <label class="option"><input type="checkbox" id="forceKeywords"/>关键词</label>
+              <label class="option"><input type="checkbox" id="forceFulltext"/>可检索的正文</label>
+            </div>
+            <div class="row forceChecks">
+              <label class="option"><input type="checkbox" id="forceFormula"/>识别化学式下标、空格与不同写法</label>
+              <label class="option"><input type="checkbox" id="forceNotify"/>新命中单独弹窗提醒</label>
+            </div>
+            <label class="option"><input type="checkbox" id="forceOnline"/>将上方关键词追加到已选的在线检索平台</label>
+            <p>勾选联网后只追加左栏公开词，排除词不会发送给检索平台。标题、摘要或关键词命中排除方向时，仅在「排除记录」和「全部」中保留，不提醒。正文仅核对本库已有索引的同一论文，无法从本机证实的全文索引结果列入「全文待核」。</p>
+          </div>
+        </div>
+        <div class="row"><h2>研究档案</h2><button id="suggest">从项目文献补充</button></div>
+        <p id="summary"></p>
+        <p>开启跨设备同步后，保存的研究档案、匹配规则和排除词会同步到你的私人 WebDAV。数据库密钥及自动研读授权只保存在本机。</p>
+        <div class="grid">
+          <label class="wide">当前研究目标<input id="goal" placeholder="例如，判断费米弧上的超导能隙是否具有节点"/></label>
+          <label>实验进展与初步观察<textarea id="progress" rows="3" placeholder="用于本机匹配，不提交给检索平台"></textarea></label>
+          <label>下一步计划与待验证假设<textarea id="plan" rows="3" placeholder="与文献结论分开记录"></textarea></label>
+        </div>
+        <details id="history"><summary>项目已有的研究记录</summary><div id="records"></div></details>
+        <h3>本机匹配规则</h3>
+        <p>每行一项。研究对象和核心引用会优先保留，降权词只影响排序。低分题录仍可在「全部」中查询。</p>
+        <div class="grid">
+          <label>研究对象与别名<textarea id="materials" rows="3" placeholder="例如 PtBi₂"></textarea></label>
+          <label>物理问题与相关主题<textarea id="topics" rows="3" placeholder="例如 Fermi arc"></textarea></label>
+          <label>技术与分析方法<textarea id="methods" rows="2"></textarea></label>
+          <label>关注作者<textarea id="authors" rows="2"></textarea></label>
+          <label class="wide">降权词<input id="exclude" placeholder="多个词用逗号分隔"/></label>
+        </div>
+        <label class="option"><input type="checkbox" id="vectors"/>启用内置中英文语义匹配（本机运行）</label>
+        <hr/>
+        <div class="row"><h2>在线来源</h2><button id="physics">填入凝聚态常用来源</button></div>
+        <p>以下检索词、学科、期刊和 DOI 会发送到所选平台。请先核对，避免包含尚未公开的内容。每行一项。</p>
+        <div class="grid">
+          <label class="wide">公开检索词<textarea id="queries" rows="3" placeholder="每行发起一次独立检索，建议材料名与问题分行填写"></textarea></label>
+        </div>
+        <div class="row checks">
+          <label class="option"><input type="checkbox" id="openalex"/>OpenAlex</label>
+          <label class="option"><input type="checkbox" id="searchCrossref"/>Crossref 关键词</label>
+          <label class="option"><input type="checkbox" id="semantic"/>Semantic Scholar</label>
+        </div>
+        <div class="grid">
+          <label class="wide">Crossref 跨刊检索词（可选）<textarea id="crossrefQueries" rows="2" placeholder="留空时沿用公开检索词和联网强制词。填写后 Crossref 跨刊只查这里的词，每行一项，不影响期刊订阅。"></textarea></label>
+          <label>arXiv 学科全量题录<textarea id="arxiv" rows="3" placeholder="cond-mat.supr-con"></textarea></label>
+          <label>Crossref 期刊 ISSN<textarea id="issns" rows="3" placeholder="每行填 ISSN，或 ISSN | 关键词"></textarea></label>
+          <div class="wide journal-presets"><button id="journalAdd">补充凝聚态期刊</button><small id="journals"></small></div>
+          <small class="wide">单填 ISSN 会获取整刊题录。用「1476-4687 | PtBi2」只在 Nature 内补查 PtBi2，跨刊公开检索词仍独立运行。</small>
+          <label class="wide">期刊 RSS 或 Atom<textarea id="rss" rows="3" placeholder="公开 HTTPS 地址，不含密钥或登录信息"></textarea></label>
+          <label>全文索引补查 · OpenAlex<textarea id="fulltext" rows="2" placeholder="每行一个检索词"></textarea></label>
+          <label>作者追踪 · OpenAlex 或 ORCID<textarea id="author" rows="2" placeholder="每行一个作者 ID，例如 A5030910326"></textarea></label>
+          <p class="wide">全文索引补查覆盖有全文索引的记录，可能命中题名、摘要、关键词或正文。只保存题录，不批量下载 PDF。</p>
+          <label class="wide">核心 DOI 引用追踪 · OpenAlex<textarea id="cites" rows="3" placeholder="输入已公开论文的 DOI"></textarea></label>
+        </div>
+        <button id="seedDOI">从项目填入 DOI</button>
+        <details><summary>数据库访问密钥（选填，本机加密）</summary>
+          <p>可用于提升匿名访问额度。留空保留已存密钥，填入单个减号清除。</p>
+          <div class="grid">
+            <label>OpenAlex<input type="password" autocomplete="off" id="oaKey"/></label>
+            <label>Semantic Scholar<input type="password" autocomplete="off" id="ssKey"/></label>
+          </div>
+        </details>
+        <hr/>
+        <h2 id="pubOptions">预印本发表追踪</h2>
+        <label class="option"><input type="checkbox" id="pubAuto"/>自动检查时轮查已入库的 arXiv 论文</label>
+        <label class="option"><input type="checkbox" id="pubAll"/>扩大到本库全部 arXiv 论文（默认仅本项目）</label>
+        <p>联网核查会向 arXiv、OpenAlex、Crossref 查询公开编号及来源返回的公开题录。独立于回查天数，每轮最多 5 篇，成功后间隔 7 天复查，部分来源失败后 24 小时重试。不会自动关联、复制批注或调用模型。</p>
+        <hr/>
+        <h2>检查频率</h2>
+        <div class="grid">
+          <label>首次及手动回查天数<input id="days" type="number" min="1" max="3650"/></label>
+          <label>检查间隔（小时）<input id="interval" type="number" min="1" max="168"/></label>
+        </div>
+        <label class="option"><input type="checkbox" id="enabled"/>Zotero 运行时自动检查并补查上次中断的任务</label>
+        <label class="option"><input type="checkbox" id="notify"/>发现高度相关的论文时弹窗提醒</label>
+        <label class="option"><input type="checkbox" id="background"/>为 Windows 后台采集脚本导出公开订阅地址</label>
+        <p>后台采集需要另行启用配套脚本，仅包含已开启自动检查的项目的 RSS 和 arXiv 学科订阅。不会在后台调用大模型或写入正式文库。</p>
+        <details><summary>自动研读与用量限制（默认关闭）</summary>
+          <label class="option"><input type="checkbox" id="automaticAI"/>联网检查时自动研读高度相关的公开题录</label>
+          <label>每个项目 24 小时内最多请求几篇<input id="aiLimit" type="number" min="1" max="50"/></label>
+          <p>默认只发送公开检索词和候选标题、摘要、期刊与日期。若在「图文分析」开启后台图文并重新保存确认本项目，还可发送编号唯一匹配的本地 PDF 图页和相关图注，每篇最多一页。不发送研究进展和本地补录题录。每篇最多自动请求一次，失败后本项目暂停自动研读。模型调用可能产生费用。</p>
+        </details>
+        <details><summary id="sourceCount">待检查的来源</summary><pre id="outgoing"></pre></details>
+      </div>
+      <div class="bottom"><span id="dirty"></span><button id="discard" hidden="hidden">放弃修改</button><button id="save">保存并本地重筛</button><button id="saveRun" class="primary">保存并联网检查</button></div>
+    </section>
+    <section id="activity" hidden="hidden" class="scroll">
+      <div class="row"><h2>数据源状态</h2><button id="supplement">补充题录文件</button><button id="local">本机重筛</button><button id="historyRun">按天数回查</button></div>
+      <p id="libraryCount"></p>
+      <details id="syncDifferences" hidden="hidden">
+        <summary id="syncDiffCount"></summary>
+        <p>保留本机设置和操作。来自其他设备的不同版本仅供核对，不会覆盖本机，也不会开启自动任务。可复制所需内容，在「追踪设置」或对应文献里手动调整。</p>
+        <div id="syncDiffList"></div>
+      </details>
+      <div id="states"></div>
+      <h3>本库最近 80 条采集记录</h3><div id="logs"></div>
+    </section>
+    <section id="coverage" hidden="hidden" class="scroll">
+      <div class="row"><h2>已知文献核对</h2><button id="test" class="primary">运行本机回测</button></div>
+      <p>以项目关联论文为参照，分别检查本机候选库是否收录，以及只用部分已知论文生成的规则能否找回其余论文。无需联网或调用模型。</p>
+      <div id="results"></div>
+    </section>
+    <footer id="status" role="status"></footer>
+  </main>
+  <dialog id="pubConfirm" aria-labelledby="pubConfirmTitle">
+    <h2 id="pubConfirmTitle"></h2>
+    <p id="pubConfirmText"></p>
+    <div class="row end"><button id="pubNo">取消</button><button id="pubYes" class="primary">确认</button></div>
+  </dialog>
+  <dialog id="pubDialog">
+    <div class="row pubHead"><h2 id="pubTitle"></h2><button id="pubClose">关闭</button></div>
+    <div id="pubIntro"></div><div id="pubActions" class="row"></div>
+    <p id="pubProgress" role="status"></p><div id="pubBody"></div>
+    <div class="row pubFoot"><button id="pubCancel" hidden="hidden">停止</button><button id="pubCopy" class="primary" hidden="hidden">复制已选批注</button></div>
+  </dialog>
+  <dialog id="trashDialog" aria-labelledby="trashTitle">
+    <div class="row"><h2 id="trashTitle">项目回收站</h2><button id="closeTrash">关闭</button></div>
+    <p>恢复项目后可继续查看关联文献、问答和研读成果。启用文库问答同步的新版设备在同步后也会收到更改。</p>
+    <div id="trashList"></div>
+    <p id="trashError" role="alert"></p>
+  </dialog>
+  <dialog id="newProject">
+    <h2>新建研究项目</h2>
+    <label>项目名称<input id="newTitle" maxlength="80"/></label>
+    <div class="row end"><button id="cancelNew">取消</button><button id="createNow" class="primary">创建项目</button></div>
+    <p id="newError"></p>
+  </dialog>
+  <dialog id="aiDialog">
+    <h2>AI 研读预览</h2><p id="destination"></p>
+    <label class="option"><input type="checkbox" id="private"/>本次一并发送我的研究目标、进展与计划</label>
+    <pre id="payload"></pre><p id="reviewVisual" role="status"></p>
+    <p>下方确认后才会调用当前模型，可能产生费用。请核对服务地址和发送内容。研读结论不会改变本机排序。</p>
+    <div class="row end"><button id="closeAI">取消</button><button id="sendAI" class="primary">确认研读</button></div>
+  </dialog>
+  <script src="chrome://zdsfinal/content/select-menu.js"></script>
+  <script src="chrome://zdsfinal/content/edit-menu.js"></script>
+  <script src="chrome://zdsfinal/content/windows/controls.js"></script>
+  <script src="chrome://zdsfinal/content/windows/publications.js"></script>
+  <script src="chrome://zdsfinal/content/windows/tracker.js"></script>
+</body>
+</html>

@@ -4,6 +4,8 @@ var DeepSeekProjects = class DeepSeekProjects {
     this.plugin = plugin;
     this.archive = plugin.archive;
     this.pending = Promise.resolve();
+    this.activeWindows = new Map();
+    this.changing = new Set();
   }
 
   // 同一研究窗口的进度保存和主窗口关联对话可能同时发生，从最新版本合并，避免覆盖。
@@ -13,13 +15,31 @@ var DeepSeekProjects = class DeepSeekProjects {
     return work;
   }
 
-  list(libraryID) {
-    return this.archive.list("project", libraryID);
+  async entries(libraryID, deleted) {
+    const rows = await this.archive.list("project", libraryID);
+    const result = rows.filter(p => !!p.deletedAt === deleted);
+    Object.defineProperty(result, "skipped", { value:rows.skipped });
+    return result;
   }
 
-  async record(libraryID, id) {
+  list(libraryID) { return this.entries(libraryID, false); }
+  trash(libraryID) { return this.entries(libraryID, true); }
+
+  busy(libraryID, id, win, value) {
+    if (!id || !win) return;
+    const key = libraryID + "/" + id;
+    const windows = this.activeWindows.get(key) || new Set();
+    if (value) windows.add(win);
+    else windows.delete(win);
+    if (windows.size) this.activeWindows.set(key, windows);
+    else this.activeWindows.delete(key);
+  }
+
+  async record(libraryID, id, includeDeleted = false) {
     const project = await this.archive.load("project", libraryID, id);
-    if (!project) throw new Error("项目已删除。");
+    if (!project || (!includeDeleted && (project.data.deletedAt || this.changing.has(libraryID + "/" + id)))) {
+      throw new Error("项目已删除。需要时可在「项目回收站」中恢复。");
+    }
     const { selection, analyzed, links } = project.data;
     if (project.libraryID !== libraryID || !Array.isArray(selection) || !Array.isArray(analyzed) ||
         !Array.isArray(links) || !selection.every(p => Number.isSafeInteger(p?.id) && p.id > 0 &&
@@ -48,13 +68,54 @@ var DeepSeekProjects = class DeepSeekProjects {
       }
       if (this.valid(item, ref.key, libraryID)) selection.push({ id: item.id, key: item.key });
     }
+    // 原始成员完整保留。正式版丢失、或用户解除 Zotero 关联时，预印本立即重新可见。
+    const members = new Map(selection.map(ref => [ref.key, ref]));
+    const pairs = (row.data.publicationPairs || []).filter(({source,target}) => {
+      if (!members.has(source) || !members.has(target)) return false;
+      const get = key => Zotero.Items.get(members.get(key).id);
+      return get(source).relatedItems?.includes(target) && get(target).relatedItems?.includes(source);
+    });
+    const hidden = new Set(pairs.map(pair => pair.source));
+    const main = selection.filter(ref => !hidden.has(ref.key));
     const analyzed = new Set(row.data.analyzed);
-    return { id, libraryID, title: row.title, updatedAt: row.updatedAt, links: row.data.links, selection,
-      missing: row.data.selection.length - selection.length, pending: selection.filter(p => !analyzed.has(p.key)) };
+    return { id, libraryID, title: row.title, updatedAt: row.updatedAt, links: row.data.links, selection: main,
+      publicationPairs: pairs, allVersions: selection,
+      missing: row.data.selection.length - selection.length, pending: main.filter(p => !analyzed.has(p.key)) };
   }
 
   write(libraryID, { id, updatedAt, title, data }) {
-    return this.archive.save("project", libraryID, { id, updatedAt, title, data, status: data.selection.length + " 篇" });
+    return this.archive.save("project", libraryID, { id, updatedAt, title, data, status: (data.selection.length - (data.publicationPairs?.length || 0)) + " 篇" });
+  }
+
+  // 展示和检索种子只用主版本，判重必须包含已关联、折叠的预印本。
+  membership(project) {
+    const primary = new Set((project?.selection || []).map(ref => ref.key));
+    const all = new Set(primary);
+    for (const ref of project?.allVersions || []) all.add(ref.key);
+    return { primary, all };
+  }
+
+  // 追加时重新读取目标，避免覆盖其他窗口的更新。纯重复不写档案或触发同步。
+  async addPapers(libraryID, { id, title }, refs) {
+    const unique = new Map(refs.map(ref => [ref.key, { id: ref.id, key: ref.key }]));
+    if (!unique.size) throw new Error("请先勾选文献。");
+    const before = id ? await this.load(libraryID, id) : null;
+    const { primary, all } = this.membership(before);
+    const fresh = [];
+    let paired = 0;
+    for (const ref of unique.values()) {
+      if (!this.valid(Zotero.Items.get(ref.id), ref.key, libraryID)) {
+        throw new Error("有文献已变化或不在本库，请重新选择。");
+      }
+      if (!all.has(ref.key)) fresh.push(ref);
+      else if (!primary.has(ref.key)) paired++;
+    }
+    const skipped = unique.size - fresh.length;
+    if (!fresh.length) return { project: before, added: 0, skipped, paired };
+    if (before?.missing) throw new Error("目标项目有已失效的条目，请先在项目中核对关联文献。");
+    const prior = before?.selection || [];
+    const project = await this.save(libraryID, { ...(before || { title }), selection: [...prior, ...fresh] });
+    return { project, added: project.selection.length - prior.length, skipped, paired };
   }
 
   save(libraryID, { id, updatedAt, title, selection }) {
@@ -78,6 +139,17 @@ var DeepSeekProjects = class DeepSeekProjects {
           }
           members.set(ref.key, ref);
         }
+        // 编辑项目时，界面只带回优先版本。仅为仍留在项目内的作品保留伴随版本。
+        if (project.data.publicationPairs?.length) {
+          const active = (await this.load(libraryID, id)).publicationPairs;
+          project.data.publicationPairs = active.filter(({source,target}) => {
+            if (!members.has(target)) return false;
+            const original = Zotero.Items.getByLibraryAndKey(libraryID, source);
+            if (!this.valid(original, source, libraryID)) return false;
+            members.set(source, {id:original.id,key:source});
+            return true;
+          });
+        }
         project.data.selection = [...members.values()];
         project.data.analyzed = project.data.analyzed.filter(key => members.has(key));
       }
@@ -86,8 +158,60 @@ var DeepSeekProjects = class DeepSeekProjects {
     });
   }
 
+  // 在项目队列内运行。先暂停联网、研读和后台订阅，归档写入失败时也不自动恢复授权。
+  async transition(libraryID, id, apply) {
+    const key = libraryID + "/" + id;
+    const assertIdle = () => {
+      for (const win of this.activeWindows.get(key) || []) {
+        if (win.closed) this.busy(libraryID, id, win, false);
+        else throw new Error("该项目正在问答或研究中，请先停止或等待完成。");
+      }
+      const job = this.plugin.tracker?.jobs?.get(id);
+      if (job && job.mode !== "auto") throw new Error("该项目正在检查，请先停止或等待完成。");
+    };
+    assertIdle();
+    this.changing.add(key);
+    try {
+      await this.plugin.tracker?.pauseProject?.(libraryID, id);
+      assertIdle();
+      return await apply();
+    } finally { this.changing.delete(key); }
+  }
+
+  notify(libraryID) {
+    try { Services.obs.notifyObservers(null, "zds-project-change", String(libraryID)); } catch {}
+  }
+
   remove(libraryID, id, updatedAt) {
-    return this.enqueue(() => this.archive.remove("project", libraryID, id, updatedAt));
+    return this.enqueue(async () => {
+      const row = await this.record(libraryID, id);
+      if (updatedAt !== row.updatedAt) throw new Error("此项目已被修改，请刷新后再试。");
+      row.data.deletedAt = Math.max(Date.now(), (row.data.restoredFrom || 0) + 1);
+      const saved = await this.transition(libraryID, id, () => this.write(libraryID, row));
+      this.notify(libraryID);
+      return saved;
+    });
+  }
+
+  restore(libraryID, id, updatedAt) {
+    return this.enqueue(async () => {
+      const row = await this.record(libraryID, id, true);
+      if (!row.data.deletedAt || (updatedAt != null && row.updatedAt !== updatedAt)) {
+        throw new Error("项目已恢复或被修改，请刷新后再试。");
+      }
+      const normalize = s => s.normalize("NFKC").toLowerCase();
+      const titles = new Set((await this.list(libraryID)).map(p => normalize(p.title)));
+      const base = row.title;
+      for (let n=1; titles.has(normalize(row.title)); n++) {
+        const suffix = n===1 ? "（恢复）" : "（恢复 " + n + "）";
+        row.title = base.slice(0, 80-suffix.length).replace(/[\uD800-\uDBFF]$/, "") + suffix;
+      }
+      row.data.restoredFrom = row.data.deletedAt;
+      delete row.data.deletedAt;
+      await this.transition(libraryID, id, () => this.write(libraryID, row));
+      this.notify(libraryID);
+      return this.load(libraryID, id);
+    });
   }
 
   mark(libraryID, id, keys) {

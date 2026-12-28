@@ -208,7 +208,7 @@ var DeepSeekDeep = (function () {
     return { overview: validate(data.overview, all), rows };
   }
 
-  async function run(plan, { task, signal, onProgress, onDelta }) {
+  async function run(plan, { task, signal, onProgress, onDelta, visualText = "" }) {
     const notes = new Map();
     const check = () => {
       if (!signal?.aborted) return;
@@ -255,7 +255,7 @@ var DeepSeekDeep = (function () {
     const base = plan.mode === "compare" ? DeepSeekPrompts.compareSystem(task.lang)
       : DeepSeekPrompts.summarizeSystem(task.lang);
     const final = await ask(plan.mode === "compare" ? "综合全文对比" : "综合全文总结",
-      task.system(base + "\n" + evidenceRule), finalUser(plan, evidence), true);
+      task.system(base + "\n" + evidenceRule), finalUser(plan, evidence) + visualText, true);
     const sections = plan.sections.map(({ id, title, paperIndex }) => ({ title, paperIndex, text: notes.get(id) }));
     return { result: finish(plan, final, evidence), sections };
   }

@@ -1,8 +1,8 @@
-#pj-discover {
+#pj-discover, #pj-track {
   width: calc(100% - 6px); margin: 6px 3px 0; padding: 5px;
   color: var(--blue); font-weight: 600; font-size: 12px; background: var(--tint);
 }
-#pj-discover:hover { outline: 1px solid var(--blue); }
+#pj-discover:hover, #pj-track:hover { outline: 1px solid var(--blue); }
 #discovery {
   width: min(920px, 95vw); height: min(780px, 94vh); padding: 0; margin: auto;
   border: 1px solid var(--edge); border-radius: 15px; background: var(--page); color: var(--ink);
@@ -15,7 +15,7 @@
 #discovery :is(header,footer,.ds-form,.ds-progress,#ds-actions) { padding: 10px 20px; flex: none; }
 #discovery header { border-bottom: 1px solid var(--rule); }
 #ds-title { white-space: nowrap; margin-right: 8px; }
-#ds-scope { max-width: 48%; color: var(--blue); background-color: var(--tint); padding-left: 11px; }
+#ds-scope, #ds-scope-trigger { max-width: 48%; color: var(--blue); background-color: var(--tint); padding-left: 11px; }
 #ds-filters { color: var(--muted); font-size: 12px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 #ds-close { font-size: 21px; padding: 0 6px; margin-left: auto; }
 #discovery .ds-form { background: var(--bar); padding-block: 15px 10px; border-bottom: 1px solid var(--rule); }
@@ -48,7 +48,7 @@
 #ds-select-label:has(:disabled) { cursor: default; opacity: .5; }
 #ds-select { width: 15px; height: 15px; }
 #discovery input:is([type=checkbox],[type=radio]) { margin: 0; cursor: pointer; accent-color: var(--accent); }
-#ds-level, #ds-project { border: 1px solid var(--edge); background-color: var(--bar); }
+#ds-level, #ds-level-trigger, :is(#ds-project,#ds-project-trigger) { border: 1px solid var(--edge); background-color: var(--bar); }
 .ds-space { flex: 1; }
 #ds-rows, #ds-preview { flex: 1; min-height: 145px; overflow: auto; padding-inline: 20px; overflow-wrap: anywhere; }
 #ds-rows .ds-empty { max-width: 500px; text-align: center; margin: 0 auto; color: var(--muted); padding: min(9vh, 80px) 0 25px; }
@@ -73,14 +73,15 @@
 .ds-row[data-level=possible] .ds-badge { background: var(--tint); color: var(--blue); }
 #discovery footer { border-top: 1px solid var(--edge); }
 #discovery footer .ds-line { flex-wrap: wrap; }
+#discovery .ds-row .ds-membership { margin: 4px 0; color: var(--green); font-size: 13px; font-weight: 600; }
 #ds-total { color: var(--blue); font-size: 13px; font-weight: 600; }
 #discovery #ds-name { max-width: 225px; min-width: 112px; font-size: 13px; }
-#ds-project { max-width: 205px; }
+:is(#ds-project,#ds-project-trigger) { max-width: 205px; }
 @media (max-width: 760px) {
   #discovery :is(header,footer,.ds-form,.ds-progress,#ds-actions,#ds-rows,#ds-preview) { padding-inline: 12px; }
   #discovery .ds-space { display: none; }
   #discovery #ds-name { max-width: none; }
   #discovery .ds-form button { width: 104px; }
   #ds-actions label { padding-inline: 3px; }
-  #ds-project { max-width: 130px; }
+  :is(#ds-project,#ds-project-trigger) { max-width: 130px; }
 }

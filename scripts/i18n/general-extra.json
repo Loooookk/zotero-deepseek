@@ -1,0 +1,20 @@
+{
+  "prefs.js": {
+    "\"extensions.zoterodeepseek.answerLang\", \"zh\"": "\"extensions.zoterodeepseek.answerLang\", \"en\""
+  },
+  "content/core.js": {
+    "answerLang: \"zh\"": "answerLang: \"en\"",
+    "profile.answerLang || \"zh\"": "profile.answerLang || \"en\""
+  },
+  "content/chat.css": {
+    "content: \"回答未完成\"": "content: \"Incomplete answer\""
+  },
+  "content/windows/research.js": {
+    "node(\"strong\", cell.verdict,": "node(\"strong\", [\"Direct support\", \"Indirect support\", \"Contradiction\", \"Insufficient evidence\"][engine.verdicts.indexOf(cell.verdict)] || cell.verdict,"
+  },
+  "content/windows/explore.js": {
+    "for (const value of api.statuses) option(\"stage\", value, value);": "const readingLabel = tag => {\n    const label = [\"Unread\", \"Close reading\", \"Summarized\", \"Review later\"][api.statuses.indexOf(tag.split(\"/\").pop())];\n    return label || tag;\n  };\n  for (const value of api.statuses) option(\"stage\", value, readingLabel(value));",
+    "plan.prior.join(\"、\")": "plan.prior.map(readingLabel).join(\"、\")",
+    " + plan.tag));": " + readingLabel(plan.tag)));"
+  }
+}

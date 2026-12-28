@@ -1,0 +1,43 @@
+/* 共享文档（阅读器侧栏）中仅作用于插件启动的编辑菜单。 */
+.zds-edit-menu {
+  display: block;
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 2147483647;
+  box-sizing: border-box;
+  width: min(188px, calc(100vw - 12px));
+  max-height: calc(100vh - 12px);
+  margin: 0;
+  padding: 5px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  color-scheme: light dark;
+  background-color: var(--page, light-dark(#fff, #25272b));
+  color: var(--ink, light-dark(#20293a, #f1f3f8));
+  border: 1px solid var(--edge, light-dark(#dce2ed, #49505c));
+  border-radius: 10px;
+  box-shadow: 0 5px 22px #09152b26;
+  font: 13px/1.5 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  text-align: start;
+  user-select: none;
+  cursor: default;
+}
+.zds-edit-menu > [role="menuitem"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  gap: 8px;
+  border-radius: 6px;
+}
+.zds-edit-menu > [role="menuitem"] > span { font-size: 12px; opacity: .72; }
+.zds-edit-menu > [aria-disabled="true"] { opacity: .45; }
+.zds-edit-menu > .zds-edit-current {
+  background-color: var(--tint, light-dark(#edf3ff, #263a60));
+  color: var(--blue, light-dark(#265acb, #a8c6ff));
+}
+@media (forced-colors: active) {
+  .zds-edit-menu > .zds-edit-current { outline: 2px solid Highlight; outline-offset: -2px; }
+}

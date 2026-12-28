@@ -1,5 +1,7 @@
 /* 文献库问答。固定发起操作的文库和所选条目，每次检索再核对当前条目和本地 PDF。 */
 var DeepSeekLibrary = class DeepSeekLibrary {
+  get answerContext() { return DSAnswerContext; }
+
   constructor(plugin) {
     this.plugin = plugin;
     this.index = new DeepSeekLibraryIndex(plugin);
@@ -581,13 +583,36 @@ var DeepSeekLibrary = class DeepSeekLibrary {
     ].filter(Boolean).join("\n");
   }
 
+  // 项目问答按篇分配节选空间。只缩短证据，不丢掉低相关或仅有题录的文献。
+  projectEvidence(hits) {
+    const width = Math.floor(110000 / Math.max(1, hits.length));
+    if (width < 420) throw new Error("项目较大，单次问答无法为每篇保留足够证据。请在筛选中选「筛选后全部 · 逐篇分析」。未发送。");
+    const clip = (s, n) => (s || "").slice(0, n).replace(/[\uD800-\uDBFF]$/, "");
+    return hits.map(hit => {
+      const title = clip(hit.title, Math.min(230, Math.floor(width * .28)));
+      const creators = clip(hit.creators, Math.min(100, Math.floor(width * .09)));
+      const budget = width - title.length - creators.length - Math.min(100, hit.doi?.length || 0) - 70;
+      const count = Math.min(hit.passages.length, Math.max(1, Math.floor((budget - 180) / 555)));
+      const chunk = Math.max(32, Math.min(520, Math.floor(budget * (hit.abstract ? .72 : 1) / (count || 1)) - 32));
+      const passages = hit.passages.slice(0, count).map(p => ({ ...p, text: clip(p.text, chunk) }));
+      const used = passages.reduce((n, p) => n + p.text.length + 32, 0);
+      const abstract = clip(hit.abstract, Math.min(passages.length ? 360 : 1200, Math.max(0, budget - used)));
+      return { ...hit, title, creators, abstract, passages };
+    });
+  }
+
   async ask({ config, scope, question, mode = "keyword", history = [], profileID, signal, onProgress,
-      onSources, onDelta, selected, filters, limit, locked, longContext = false }) {
+      onSources, onDelta, selected, filters, limit, locked, longContext = false, modelKey, confirmProject }) {
     const text = question.trim();
     if (!text) throw new Error("请输入问题。");
     const batchOnly = "请从逐篇研究预览核对文献和请求次数后再开始。";
-    if (limit === 0 || limit > 50 || selected?.allFiltered) throw new Error(batchOnly);
+    const whole = limit === 0 && config?.projectID && ["current", "selection"].includes(scope) &&
+      typeof confirmProject === "function";
+    if (!whole && (limit === 0 || limit > 50 || selected?.allFiltered)) throw new Error(batchOnly);
     const task = this.plugin.task("library", profileID);
+    if (modelKey && this.answerContext.identify(task.profile) !== modelKey) {
+      throw new Error("模型设置已变更，请重新提问。");
+    }
     // 用预览中的原编号，避免取消勾选一篇后其余来源被重新编号。
     const result = selected ? { ...selected, hits: [...selected.hits] } :
       await this.scan({ config, scope, query: text, mode, history, signal, onProgress, filters, limit, locked });
@@ -601,7 +626,15 @@ var DeepSeekLibrary = class DeepSeekLibrary {
       if (focus.length) result.checked = checked;
       else delete result.checked;
     }
-    if (result.hits.length > 50 || result.allFiltered) throw new Error(batchOnly);
+    if (!whole && (result.hits.length > 50 || result.allFiltered)) throw new Error(batchOnly);
+    if (whole && result.hits.length) {
+      const allowed = new Set(config.selection.map(p => p.key));
+      if (result.hits.some(p => !allowed.has(p.key)) ||
+          (!result.manual && (!result.allFiltered || result.hits.length !== result.eligible))) {
+        throw new Error("来源范围有变化，请重新检索后再提问。未发送。");
+      }
+      result.hits = this.projectEvidence(result.hits);
+    }
     onSources?.(result);
     if (!result.hits.length) {
       throw new Error(result.stats.total ? "未检索到相关证据，未向模型发送内容。请补充研究对象、英文术语或关键词。" :
@@ -616,7 +649,8 @@ var DeepSeekLibrary = class DeepSeekLibrary {
       task.lang === "en" ? "Answer in English." : "请用中文回答。",
     ].join("\n");
     const user = [
-      "ZDS_LIBRARY", (result.projectBatch ? "用户指定了项目中待分析的文献，所给篇数不代表主题匹配数。" :
+      "ZDS_LIBRARY", (whole ? "当前项目已选范围共 " + result.hits.length + " 篇。各篇仅提供可用证据节选，缺少正文或无直接证据时明确说明。" :
+        result.projectBatch ? "用户指定了项目中待分析的文献，所给篇数不代表主题匹配数。" :
         result.enhanced && result.eligible != null ?
         "参与排序 " + result.eligible + " 篇，达到相关性阈值 " + result.matched + " 篇。" :
         "已检索 " + result.stats.total + " 篇，其中 " + result.stats.full + " 篇有可读 PDF。匹配 " + result.matched + " 篇。") +
@@ -625,7 +659,40 @@ var DeepSeekLibrary = class DeepSeekLibrary {
       ...this.conversation(history, longContext),
       "当前问题：" + text,
     ].join("\n\n");
-    const raw = await task.chat({ system, user, signal, onDelta, timeoutMs: 240000 });
+    if (whole) {
+      let host = "";
+      try { host = new URL(task.profile.baseUrl).host; } catch {}
+      const picture = this.plugin.visual?.settings("library",task);
+      const imageMode = picture && !picture.reason ? (picture.mode==="full"?"全文图文精读":"智能图文") +
+        (picture.preview ? "已开启。下一步核对图页，确认后另行请求图像解读。" :
+          "已开启，图像预览已关闭。继续会将问题和选中的 PDF 整页发给同一服务另行解读，超过 16 页时先确认。") : "";
+      const approved = await confirmProject({ hits: result.hits, chars: system.length + user.length, imageMode,
+        model: task.modelLabel, host });
+      if (approved !== true) throw new Error("已取消，本次没有发送文献或问题。");
+      this.check(signal);
+      if (modelKey && this.answerContext.identify(this.plugin.task("library", profileID).profile) !== modelKey) {
+        throw new Error("模型设置已变更，请重新提问。");
+      }
+      await this.validate(config, scope, result.hits, signal, filters);
+      this.check(signal);
+    }
+    let visual;
+    if (this.plugin.visual) {
+      const papers = await this.validPapers(config,scope,result.hits,signal,filters);
+      visual = await this.plugin.visual.enrich({scope:"library", task, question:text,signal,onProgress,
+        beforeSend:async refs=>{
+          const allowed = await this.validPapers(config,scope,result.hits,signal,filters);
+          const numbers = new Map(result.hits.map(hit=>[hit.number,hit.itemID]));
+          if (refs.some(ref=>!allowed.get(numbers.get(ref.doc))?.pdfIDs?.includes(ref.sourceID)))
+            throw Error("所选图页不再属于当前文献范围，请重新检索。");
+        },
+        docs:result.hits.map(hit=>({...hit,pdfIDs:papers.get(hit.itemID)?.pdfIDs || []}))});
+      this.check(signal);
+      await this.validate(config,scope,result.hits,signal,filters);
+      onProgress?.("正在综合本次证据…");
+    }
+    const raw = await task.chat({ system:visual?.text ? system.replace("摘要和 PDF 片段","摘要、PDF 片段和图页解读") : system,
+      user:user + (visual?.text || ""), signal, onDelta, timeoutMs: 240000 });
     this.check(signal);
     const refs = this.references(result);
     const cited = new Set();
@@ -637,7 +704,8 @@ var DeepSeekLibrary = class DeepSeekLibrary {
       return "[" + marker + "]";
     });
     return {
-      result, answer, cited: [...cited], usage: task.usage(), modelLabel: task.modelLabel,
+      result, answer, visual:visual?.summary, cited: [...cited], usage: task.usage(), modelLabel: task.modelLabel,
+      modelKey, generatedAt: Date.now(),
       citations: [...refs.keys()].filter(marker => answer.includes("[" + marker + "]")),
       sourceID: result.hits.map(hit => hit.itemID),
     };

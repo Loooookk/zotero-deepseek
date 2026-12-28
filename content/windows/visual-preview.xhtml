@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">
+<head>
+  <title>图文发送预览 · DeepSeek 助手</title>
+  <meta name="color-scheme" content="light dark"/>
+  <link rel="stylesheet" href="chrome://zdsfinal/content/windows/visual-preview.css"/>
+  <link rel="stylesheet" href="chrome://zdsfinal/content/select-menu.css"/>
+  <link rel="stylesheet" href="chrome://zdsfinal/content/edit-menu.css"/>
+</head>
+<body>
+  <header>
+    <div class="top"><h1>核对图页</h1><span id="mode"></span><span id="target"></span></div>
+    <p id="question"></p>
+    <p id="privacy">确认后，所选的 PDF 整页图像、问题及勾选页面的图注候选将发送给上方模型。图像可能包含正文、署名和其他图表。可点缩略图放大。</p>
+  </header>
+  <div id="add">
+    <select id="papers" aria-label="选择论文"></select>
+    <label>第 <input id="page" type="number" min="1" max="99999" value="1" aria-label="PDF 页码"/> 页</label>
+    <button id="plus">添加图页</button>
+  </div>
+  <div class="selection"><label><input id="pick" type="checkbox"/> 全选</label><span id="counts"></span><span id="nav"><button id="prev" aria-label="上一组">‹</button><span id="range"></span><button id="next" aria-label="下一组">›</button></span></div>
+  <main id="list" aria-label="图页清单"></main>
+  <footer>
+    <div id="estimate"></div><div id="error" role="status"></div>
+    <div class="buttons"><button id="text">仅用文字</button><button id="cancel">取消提问</button><button id="confirm">确认图页并继续</button></div>
+  </footer>
+  <dialog id="zoom"><button id="close">关闭大图</button><img id="large" alt="PDF 图页放大预览"/></dialog>
+  <script src="chrome://zdsfinal/content/select-menu.js"></script>
+  <script src="chrome://zdsfinal/content/edit-menu.js"></script>
+  <script src="chrome://zdsfinal/content/windows/controls.js"></script>
+  <script src="chrome://zdsfinal/content/windows/visual-preview.js"></script>
+</body>
+</html>

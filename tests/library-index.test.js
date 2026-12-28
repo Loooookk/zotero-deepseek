@@ -32,7 +32,7 @@ function setup() {
   };
   const ctx = {
     Zotero: { DataDirectory: { dir: "/virtual" }, Items: { get: id => items.get(id) } },
-    PathUtils: { join }, IOUtils, setTimeout,
+    PathUtils: { join: require("node:path").posix.join }, IOUtils, setTimeout,
   };
   const sources = {
     keyOf: p => p.libraryID + "-" + p.key,

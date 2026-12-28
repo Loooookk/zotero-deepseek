@@ -24,6 +24,10 @@ function loadContentScripts(rootURI) {
     "content/vendor/highlight.min.js",
     "content/markdown.js",
     "content/usage.js",
+    "content/plan-runtime.js",
+    "content/plan-auth.js",
+    "content/plan-client.js",
+    "content/answer-context.js",
     "content/api.js",
     "content/prompts.js",
     "content/templates.js",
@@ -34,6 +38,8 @@ function loadContentScripts(rootURI) {
     "content/sources.js",
     "content/citations.js",
     "content/archive.js",
+    "content/workspace-state.js",
+    "content/backup.js",
     "content/library-index.js",
     "content/library-rank.js",
     "content/discovery.js",
@@ -44,13 +50,38 @@ function loadContentScripts(rootURI) {
     "content/research.js",
     "content/explore.js",
     "content/vision.js",
+    "content/visual-prefs.js",
+    "content/visual-pdf.js",
+    "content/visual.js",
     "content/projects.js",
     "content/ocr.js",
     "content/reading.js",
     "content/reader-popup.js",
     "content/chats.js",
+    "content/select-menu.js",
+    "content/edit-menu.js",
+    "content/reader-fit.js",
     "content/chat-ui.js",
     "content/sidebar.js",
+    "content/tracker-feeds.js",
+    "content/tracker-match.js",
+    "content/tracker-ai.js",
+    "content/tracker-file.js",
+    "content/tracker-import.js",
+    "content/tracker-store.js",
+    "content/publication-lookup.js",
+    "content/publication-annotations.js",
+    "content/publication-compare.js",
+    "content/publications.js",
+    "content/tracker.js",
+    "content/tracker-sync.js",
+    "content/library-sync.js",
+    "content/sync-targets.js",
+    "content/sync-zotero.js",
+    "content/sync-prompts.js",
+    "content/chat-sync.js",
+    "content/sync-diagnostics.js",
+    "content/sync-service.js",
     "content/core.js",
   ];
   for (let f of files) {
@@ -102,6 +133,7 @@ function uninstall(data, reason) {
   if (reason !== ADDON_UNINSTALL) {
     return;
   }
+  try { Services.prefs.deleteBranch("extensions.zoterodeepseek.planVault."); } catch {}
   // 卸载时清除 API Key（其余偏好保留，便于重新安装）
   try {
     if (Zotero.Prefs.get("extensions.zoterodeepseek.apiKey", true) !== undefined) {

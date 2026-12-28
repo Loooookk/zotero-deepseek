@@ -316,6 +316,7 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
       const first = dataset.byID.get([...selection][0]);
       const choice = first ? api.suggestCollection(first, dataset.collections) : {};
       $("category").value = choice.collection?.id || "";
+      window.zdsMenus?.sync();
       $("new-name").value = choice.newName || "";
       $("new-name").hidden = !!$("category").value;
     }
@@ -498,6 +499,7 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
       for (const p of plugin.api.listProfiles()) option("engine", p.id, "AI · " + p.name + " · " + p.model);
       $("engine").value = "";
       $("op").value = "tags";
+      window.zdsMenus?.sync();
       filtered = dataset.papers;
       focus = dataset.byID.get(options.anchorID) || dataset.byID.get(options.hits[0]?.itemID) || filtered[0];
       if (options.hits.length || ["current", "selection"].includes(options.scope)) {

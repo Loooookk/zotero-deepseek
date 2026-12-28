@@ -1,0 +1,101 @@
+<?xml version="1.0"?>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">
+<head>
+  <title>数据与备份 · DeepSeek 助手</title>
+  <meta name="color-scheme" content="light dark"/>
+  <link rel="stylesheet" href="chrome://zdsfinal/content/windows/backup.css"/>
+  <link rel="stylesheet" href="chrome://zdsfinal/content/select-menu.css"/>
+  <link rel="stylesheet" href="chrome://zdsfinal/content/edit-menu.css"/>
+</head>
+<body>
+  <header>
+    <h1>数据与备份</h1>
+    <nav><button id="localTab" aria-pressed="true">本机备份</button><button id="syncTab" aria-pressed="false">跨设备同步</button><button id="healthTab" aria-pressed="false">同步诊断</button></nav>
+    <button id="refresh">刷新</button>
+  </header>
+  <main>
+    <section id="local">
+      <div class="row"><h2>本机数据</h2><button id="folder">打开备份目录</button></div>
+      <div id="summary"></div>
+      <p id="audit"></p>
+      <div id="queued" class="warning row" hidden="hidden"><span></span><button id="cancel">取消恢复</button></div>
+      <div class="row tools"><button class="primary" id="create">立即备份</button><button id="export">导出备份 ZIP</button><button id="import">导入 ZIP…</button></div>
+      <p>包含单篇对话、文库问答、项目与研究、工作现场及未发送草稿、研究动态。明文备份请妥善保管。ZIP 不包含模型密钥、WebDAV 凭据、Zotero 原文库、附件和 PDF 索引。</p>
+      <div class="row section"><h2>备份记录</h2><span id="total"></span></div>
+      <p>升级前自动备份。恢复会在下次启动时替换本机插件数据，并先保存当前版本。多设备日常使用请选「跨设备同步」。</p>
+      <div id="snapshots"></div>
+    </section>
+    <section id="remote" hidden="hidden">
+      <div class="overview">
+        <div class="row">
+          <h2 id="targetName">跨设备同步</h2><span id="badge"></span>
+          <button id="probe">测试连接</button><button id="sync" class="primary">立即同步</button>
+        </div>
+        <p id="server"></p>
+        <p id="last"></p>
+        <p id="syncError" class="warning" hidden="hidden"></p>
+        <div class="row schedule">
+          <strong>自动同步</strong><button id="toggle" aria-pressed="false">开启</button>
+          <label>每 <input type="number" id="interval" min="1" max="10080" step="1" value="5" aria-label="同步间隔（分钟）"/> 分钟</label>
+          <button id="saveInterval">保存间隔</button>
+        </div>
+        <p>每台设备单独设置。Zotero 运行时生效，失败后延长重试间隔。</p>
+      </div>
+      <div id="config">
+        <h2 id="modeTitle">同步方式</h2>
+        <div class="modes" role="radiogroup" aria-labelledby="modeTitle">
+          <label><input type="radio" name="mode" value="follow" id="mode-follow"/>跟随 Zotero 的 WebDAV</label>
+          <label><input type="radio" name="mode" value="dav" id="mode-dav"/>独立 WebDAV</label>
+          <label><input type="radio" name="mode" value="zotero" id="mode-zotero"/>Zotero 官方存储</label>
+          <label><input type="radio" name="mode" value="folder" id="mode-folder"/>网盘同步文件夹</label>
+          <label><input type="radio" name="mode" value="off" id="mode-off"/>仅本机（关闭同步）</label>
+        </div>
+        <p id="modeHelp"></p>
+        <div id="davFields" hidden="hidden">
+          <label>服务器地址<input type="url" id="url" placeholder="https://dav.example.org/files/" spellcheck="false" autocomplete="off"/></label>
+          <label>用户名<input type="text" id="username" autocomplete="off" spellcheck="false"/></label>
+          <label>密码或应用授权码<input type="password" id="password" autocomplete="off"/></label>
+          <p>密码仅在本机加密保存。修改地址或用户名时请重新输入授权码。</p>
+        </div>
+        <div id="folderFields" class="row" hidden="hidden">
+          <input id="syncFolder" type="text" aria-label="同步文件夹" placeholder="请选择私人同步文件夹" readonly="readonly"/>
+          <button id="chooseFolder">选择文件夹…</button>
+        </div>
+        <div id="scopeFields">
+          <h2 id="scopeTitle">同步内容</h2>
+          <div class="scopes" role="group" aria-labelledby="scopeTitle">
+            <label><input type="checkbox" id="part-chat"/><span><strong>单篇论文问答</strong><small>对话、原文引用、分支与收藏</small></span></label>
+            <label><input type="checkbox" id="part-library"/><span><strong>文献库问答与科研项目</strong><small>问题、回答、引用、研究记录、矩阵和图表</small></span></label>
+            <label><input type="checkbox" id="part-tracker"/><span><strong>研究动态与研读成果</strong><small>追踪参数、研读历史、反馈和关联题录</small></span></label>
+            <label><input type="checkbox" id="part-prompts"/><span><strong>自定义提示词</strong><small>请先检查提示词中是否含有私人信息</small></span></label>
+          </div>
+          <p>使用同一个 Zotero 个人账号和同一存储位置，先完成文库同步。模型密钥、草稿和自动研读授权留在本机。PDF 和文库分类仍由 Zotero 同步。</p>
+          <p class="warning">同步内容以明文存放，请使用私人存储。关闭同步或取消勾选会保留已有副本。项目移入回收站和恢复操作会随文献库问答同步。</p>
+        </div>
+        <div class="row changes">
+          <p id="changeHint"></p><button id="discard">撤销修改</button><button class="primary" id="saveConfig">保存设置</button>
+        </div>
+      </div>
+    </section>
+    <section id="health" hidden="hidden">
+      <div class="row">
+        <h2>同步诊断</h2>
+        <button id="inspect">检查本机</button><button class="primary" id="compare">对照云端分类</button>
+      </div>
+      <p>本机检查会查看文库、附件与助手的同步状态。「对照云端分类」会读取当前 Zotero 账号的分类结构，核对名称与上级分类。两个检查都不会改动文库。</p>
+      <div id="cloudPanel" hidden="hidden">
+        <div class="row"><h3>分类对照</h3><small id="comparedAt"></small></div><div id="cloudRows" aria-live="polite"></div>
+      </div>
+      <div class="row section"><h3>本机检查</h3><small id="checkedAt"></small></div>
+      <div id="healthRows" aria-live="polite"></div>
+      <div class="row section"><h3>助手同步记录</h3><small>仅在本机保存</small></div>
+      <div id="log"></div>
+    </section>
+  </main>
+  <footer id="status" role="status" aria-live="polite"></footer>
+  <script src="chrome://zdsfinal/content/select-menu.js"></script>
+  <script src="chrome://zdsfinal/content/edit-menu.js"></script>
+  <script src="chrome://zdsfinal/content/windows/controls.js"></script>
+  <script src="chrome://zdsfinal/content/windows/backup.js"></script>
+</body>
+</html>

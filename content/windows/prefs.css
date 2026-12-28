@@ -45,8 +45,8 @@ button, input, select, textarea {
   border-radius: 7px; border: 1px solid var(--edge); padding: 6px 9px;
 }
 button, select { cursor: pointer; }
-input, select { width: 100%; min-height: 34px; }
-select {
+input, select, .zds-select { width: 100%; min-height: 34px; }
+select, button.zds-select {
   appearance: none;
   padding-inline-end: 22px;
   background-image: linear-gradient(45deg,transparent 50%,currentColor 50%),
@@ -56,7 +56,7 @@ select {
   background-repeat: no-repeat;
 }
 button { padding-inline: 14px; white-space: nowrap; }
-button:hover { background: var(--hover); }
+button:hover { background-color: var(--hover); }
 button.primary { background: var(--accent); color: white; border-color: transparent; font-weight: 600; }
 button.primary:hover { filter: brightness(1.1); }
 button.quiet { border: 0; background: transparent; padding: 0; color: var(--muted); font-size: 12px; }
@@ -81,13 +81,39 @@ h2 { font-size: 18px; margin: 0; }
 label { display: block; font-weight: 550; margin-bottom: 5px; }
 .field { min-width: 0; flex: 1; margin-top: 14px; }
 .row { align-items: flex-end; }
-#model-list { flex: 0 0 100px; }
+#model-list, #model-list-trigger { flex: 0 0 100px; }
 .between button, .between a { margin-bottom: 5px; }
 .hint, a { color: var(--muted); font-size: 12px; }
 a { color: var(--blue); text-decoration: none; }
 a:hover { text-decoration: underline; }
 .hint { margin: 6px 0 0; }
 .parameters { margin-top: 19px; border-top: 1px solid var(--line); }
+.plan-account { padding: 13px 15px; background: var(--bar); border: 1px solid var(--line); border-radius: 10px; }
+.plan-heading, .plan-actions { display: flex; gap: 6px 12px; flex-wrap: wrap; align-items: center; }
+.plan-heading { justify-content: space-between; }
+#plan-state { font-size: 12px; color: var(--muted); }
+#plan-state[data-connected="true"] { color: var(--success); }
+#plan-email { margin-top: 4px; overflow-wrap: anywhere; }
+.plan-actions { margin-top: 10px; gap: 8px 16px; }
+#plan-login {
+  background: #111; color: #fff; padding: 8px 16px; border: 1px solid #111;
+  border-radius: 999px; font-weight: 550; white-space: normal;
+}
+#plan-login:hover { background: #333; }
+@media (prefers-color-scheme: dark) {
+  #plan-login { background: white; color: #111; border-color: white; }
+  #plan-login:hover { background: #e4e4e4; }
+}
+#plan-logout:hover { color: var(--error); }
+#plan-usage { margin-inline-start: auto; }
+#plan-model-hint { overflow-wrap: anywhere; }
+#usage-plan-link { display: block; width: fit-content; margin-top: 8px; }
+#plan-welcome {
+  width: min(400px, 90vw); padding: 22px; color: var(--ink); background: var(--page);
+  border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 14px 42px #0003;
+}
+#plan-welcome::backdrop { background: #17213b66; }
+#plan-welcome p { margin: 12px 0 20px; line-height: 1.7; color: var(--muted); }
 #status { flex: 1; min-width: 0; max-height: 5em; overflow: auto; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; margin: 0; }
 #status.success { color: var(--success); }
 #status.error { color: var(--error); }
@@ -168,6 +194,8 @@ code { color: var(--blue); }
 #usage-reset-prompt { padding: 10px; border: 1px solid var(--edge); border-radius: 8px; }
 #usage-reset-prompt p { margin: 0 0 8px; }
 #usage-reset:hover, #usage-confirm { color: var(--error); }
+
+button.zds-select { padding-inline-start: 9px; }
 @media (max-width: 560px) {
   #page-usage { display: block; overflow: auto; }
   #page-usage aside { padding-inline: 15px; }
@@ -178,3 +206,51 @@ code { color: var(--blue); }
   .tabs { gap: 4px; }
   .tabs button { font-size: 12px; }
 }
+
+/* 图文分析只使用本机偏好。窄窗口先显示分析范围，下方再检查模型能力。 */
+#page-visual aside { overflow-y: auto; min-width: 0; padding-inline: 17px; gap: 20px; }
+#page-visual h1 { margin: 0; }
+#page-visual .hint { overflow-wrap: anywhere; }
+#page-visual .visual-local { border-top: 1px solid var(--line); padding-top: 12px; }
+#visual-state { font-size: 12px; color: var(--muted); margin: 8px 0 0; font-weight: 600; }
+#visual-state[data-capability="yes"] { color: var(--success); }
+#page-visual header { flex-wrap: wrap; gap: 8px; }
+#page-visual input {
+  flex: 0 0 15px; width: 15px; height: 15px; min-height: 0; padding: 0; margin: 0;
+  cursor: pointer; accent-color: var(--accent);
+}
+#page-visual label { display: flex; gap: 7px; align-items: center; font-weight: 500; }
+#page-visual label:not([for]) { cursor: pointer; margin: 0; }
+#page-visual label[aria-disabled="true"] { color: var(--muted); cursor: default; }
+.visual-modes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.visual-modes label {
+  justify-content: center; flex: 1 1 auto; border: 1px solid var(--edge);
+  border-radius: 8px; padding: 8px; white-space: nowrap;
+}
+.visual-modes label[data-selected="true"] {
+  border-color: var(--blue); background: var(--tint); color: var(--blue);
+}
+.visual-group { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; }
+.visual-group h3 { font-size: 14px; margin: 0 0 8px; }
+.visual-options { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px 16px; }
+.visual-options > div { min-width: 0; }
+.visual-wide { grid-column: 1 / -1; }
+#page-visual .visual-cache-note { gap: 3px 12px; margin-top: 6px; }
+#page-visual .visual-cache-note > * { margin: 0; }
+#page-visual #visual-privacy[data-auto="true"] { color: var(--error); }
+#visual-clear:hover { color: var(--error); }
+@media (max-width: 650px) {
+  .tabs { gap: 10px; justify-content: space-evenly; padding-inline: 6px; }
+  .tabs svg { display: none; }
+  .tabs button { padding-inline: 2px; }
+  #page-visual { display: flex; flex-direction: column; overflow-y: auto; }
+  #page-visual > section, #page-visual > aside { flex: none; overflow: visible; }
+  #page-visual aside { order: 1; gap: 10px; padding: 16px; border: 0; border-top: 1px solid var(--line); }
+  #page-visual h1 { display: block; }
+}
+@media (max-width: 445px) {
+  .visual-options { grid-template-columns: minmax(0,1fr); }
+  .visual-modes { gap: 5px; }
+  .visual-modes label { font-size: 12px; padding: 7px 5px; }
+}
+@media (max-width: 365px) { .tabs { gap: 4px; } }

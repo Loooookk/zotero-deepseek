@@ -13,6 +13,28 @@ var DeepSeekAPI = (function () {
     }
   }
 
+  let planClient;
+  const plan = () => planClient ||= new DSPlanClient();
+  const isPlan = p => p?.provider === "chatgpt";
+  const planURL = "https://api.openai.com/v1";
+  const planStatus = id => plan().auth.status(id);
+  const planLogin = (id,signal) => plan().auth.login(id,signal);
+  const planModels = (id,signal) => plan().models(id,signal);
+  async function planLogout(id) {
+    const client = plan();
+    client.cancel(id);
+    return client.auth.logout(id);
+  }
+  async function planForget(id) {
+    const client = plan();
+    client.cancel(id);
+    return client.auth.forget(id);
+  }
+  function shutdownPlan() {
+    planClient?.shutdown();
+    planClient = null;
+  }
+
   function readPref(name, fallback) {
     const value = Zotero.Prefs.get(PREFS_BASE + name, true);
     return value == null || value === "" ? fallback : value;
@@ -69,13 +91,15 @@ var DeepSeekAPI = (function () {
   }
 
   function listProfiles() {
-    return settings().profiles.map(({ id, name, model }) => ({ id, name, model }));
+    return settings().profiles.map(({ id, name, model, provider }) => ({ id, name, model, ...(provider ? {provider} : {}) }));
   }
 
   function profileInfo(id) {
-    const { name, baseUrl, model, answerLang, maxTokens } = findProfile(id);
-    const actual = modelOptions(model, baseUrl).model;
-    return { baseUrl, model: actual, answerLang, maxTokens, label: name === actual ? name : name + " · " + actual };
+    const { name, baseUrl, model, answerLang, maxTokens, provider } = findProfile(id);
+    const {model:actual,thinking} = modelOptions(model, baseUrl);
+    return { baseUrl, model:actual, answerLang, maxTokens,
+      ...(provider ? {provider} : {}), ...(thinking ? {thinking} : {}),
+      label: name === actual ? name : name + " · " + actual };
   }
 
   function profilesForEditing() {
@@ -143,10 +167,21 @@ var DeepSeekAPI = (function () {
     const current = settings();
     const profiles = drafts.map(draft => {
       const { id, name, model, temperature, maxTokens, answerLang } = draft;
+      const previous = current.profiles.find(p => p.id === id);
+      if (previous && isPlan(previous) !== isPlan(draft)) {
+        throw new DeepSeekError("请为不同的登录方式分别添加配置。", "PROFILE");
+      }
+      if (isPlan(draft)) {
+        if (!/^[a-zA-Z0-9_-]{1,128}$/.test(id) || !model || typeof model !== "string" ||
+            draft.baseUrl !== planURL || draft.apiKey) {
+          throw new DeepSeekError("请在 ChatGPT 订阅配置中登录并选择模型。","PROFILE");
+        }
+        return {id,name,model,baseUrl:planURL,provider:"chatgpt",answerLang,maxTokens:4096,temperature:"0.3"};
+      }
       const baseUrl = normalizeURL(draft.baseUrl);
       const profile = { id, name, baseUrl, model, temperature, maxTokens, answerLang };
       if (draft.pricing) profile.pricing = DeepSeekUsage.pricing(draft.pricing);
-      const old = current.profiles.find(p => p.id === id);
+      const old = previous;
       const keep = old && !draft.clearKey && !draft.apiKey && old.baseUrl === baseUrl;
       if (keep && old.encryptedKey) {
         profile.encryptedKey = old.encryptedKey;
@@ -166,6 +201,11 @@ var DeepSeekAPI = (function () {
       throw new DeepSeekError("请选择有效的模型配置。", "PROFILE");
     }
     commit({ active, profiles });
+    for (const old of current.profiles) {
+      if (isPlan(old) && !profiles.some(p => p.id === old.id)) {
+        planForget(old.id).catch(() => Zotero.debug?.("[zoterodeepseek] 请到 ChatGPT 设置核对已移除配置的授权"));
+      }
+    }
     if (readPref("apiKey", "")) {
       Zotero.Prefs.clear(PREFS_BASE + "apiKey", true);
     }
@@ -349,6 +389,7 @@ var DeepSeekAPI = (function () {
   // 仅从“增强检索”的确认步骤调用，绑定预览时的服务和凭据，不能把聊天密钥转交其他主机。
   async function retrieve({ profileID, expectedBase, model, method, texts, query, signal }) {
     const profile = findProfile(profileID);
+    if (isPlan(profile)) throw new DeepSeekError("订阅不含向量和重排接口，请选择本地检索或独立的 API 配置。", "PROFILE");
     const base = normalizeURL(profile.baseUrl);
     if (!expectedBase || base !== expectedBase || (!isLocal(base) && !base.startsWith("https://"))) {
       throw new DeepSeekError("检索服务地址已变更或不安全，请用 HTTPS 或本机地址重新预览。", "PROFILE");
@@ -381,7 +422,12 @@ var DeepSeekAPI = (function () {
       throw new DeepSeekError("本次请求的接口地址已更改，请检查模型设置后重试。", "PROFILE");
     }
     const baseUrl = normalizeURL(opts.baseUrl || profile.baseUrl);
-    const key = baseUrl === profile.baseUrl ? getKey(profile) : "";
+    const subscription = isPlan(profile);
+    if (subscription && (baseUrl !== planURL || profile.baseUrl !== planURL ||
+        (opts.model && opts.model !== profile.model))) {
+      throw new DeepSeekError("订阅的模型或服务地址已变更，请重新选择。", "PROFILE");
+    }
+    const key = !subscription && baseUrl === profile.baseUrl ? getKey(profile) : "";
     const payload = {
       ...modelOptions(opts.model || profile.model, baseUrl),
       messages: opts.messages?.length ? opts.messages : [
@@ -407,6 +453,11 @@ var DeepSeekAPI = (function () {
     }
     const meter = { profile, payload, taskMode: opts.taskMode, partial: true };
     try {
+      if (subscription) {
+        const answer = await plan().chat(profile.id, meter, opts);
+        meter.partial = false;
+        return answer;
+      }
       const { data, answer } = await request(
         "POST",
         baseUrl + "/chat/completions",
@@ -444,6 +495,10 @@ var DeepSeekAPI = (function () {
   // 测试新地址时绝不复用其他接口的凭据。
   async function listModels(apiKey, baseUrl, profileID = activeProfileID(), signal) {
     const profile = settings().profiles.find(p => p.id === profileID);
+    if (isPlan(profile)) {
+      if (apiKey || (baseUrl && baseUrl !== planURL)) throw new DeepSeekError("订阅不接受自定义地址和密钥。","PROFILE");
+      return planModels(profileID, signal);
+    }
     const base = normalizeURL(baseUrl || profile?.baseUrl || DEFAULT_URL);
     const key = apiKey || (profile?.baseUrl === base ? getKey(profile) : "");
     const headers = headersFor(base, key);
@@ -488,6 +543,7 @@ var DeepSeekAPI = (function () {
 
   return {
     chat,
+    planStatus, planLogin, planModels, planLogout, planForget, shutdownPlan,
     retrieve,
     listProfiles,
     profileInfo,

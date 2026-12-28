@@ -32,7 +32,9 @@ var DeepSeekArchive = class DeepSeekArchive {
 
   info(record) {
     const { libraryID, id, updatedAt, title, status } = record;
-    return { libraryID, id, updatedAt, title, status };
+    const info = { libraryID, id, updatedAt, title, status };
+    if (record.kind === "project" && record.data?.deletedAt) info.deletedAt = record.data.deletedAt;
+    return info;
   }
 
   copy(data) {
@@ -163,7 +165,7 @@ var DeepSeekArchive = class DeepSeekArchive {
     });
   }
 
-  async save(kind, libraryID, { id, title, status, data, updatedAt }) {
+  async save(kind, libraryID, { id, title, status, data, updatedAt, expectMissing = false }) {
     id = id || this.newID();
     const path = this.file(kind, libraryID, id);
     const label = String(title || "").trim().slice(0, 160);
@@ -171,7 +173,7 @@ var DeepSeekArchive = class DeepSeekArchive {
     const copy = this.copy(data);
     return this.enqueue(async () => {
       const old = await this.read(kind, libraryID, id, false);
-      if (updatedAt != null && updatedAt !== old?.updatedAt) {
+      if ((expectMissing && old) || (updatedAt != null && updatedAt !== old?.updatedAt)) {
         throw new Error("此记录已被修改或删除，请重新打开。");
       }
       const time = this.lastTime = Math.max(Date.now(), this.lastTime + 1);
@@ -201,6 +203,7 @@ var DeepSeekArchive = class DeepSeekArchive {
 
   remove(kind, libraryID, id, updatedAt) {
     return this.enqueue(async () => {
+      if (kind === "project") throw new Error("请通过项目列表移入项目回收站，保留已删除项目和研究记录。");
       const path = this.file(kind, libraryID, id);
       const row = await this.read(kind, libraryID, id, false);
       if (updatedAt != null && row?.updatedAt !== updatedAt) throw new Error("此记录已被修改或删除，请重新打开。");

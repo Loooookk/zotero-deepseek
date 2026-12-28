@@ -139,5 +139,5 @@ var DeepSeekUsage = (function () {
     Services.obs.notifyObservers(null, "zds-usage-changed");
   }
 
-  return { pricing, measure, record, read, reset, combine, label, detail, limit };
+  return { pricing, measure, record, read, reset, combine, label, detail, limit, estimate };
 })();

@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="chrome://zdsfinal/content/windows/projects.css"/>
   <link rel="stylesheet" href="chrome://zdsfinal/content/windows/workspace.css"/>
   <link rel="stylesheet" href="chrome://zdsfinal/content/windows/discovery.css"/>
+  <link rel="stylesheet" href="chrome://zdsfinal/content/select-menu.css"/>
+  <link rel="stylesheet" href="chrome://zdsfinal/content/edit-menu.css"/>
 </head>
 <body>
   <header id="bar">
@@ -52,11 +54,12 @@
     <div id="filter-fields">
       <div class="filter-basics">
       <div class="filter-row filter-limit">
-    <label id="limit-set">篇数上限 <select id="limit" aria-label="检索篇数" title="按相关性选取候选，或分析筛选后的全部文献">
+    <label id="limit-set">问答范围 <select id="limit" aria-label="检索篇数" title="按相关性选取候选，或分析筛选后的全部文献">
+      <option value="project" id="project-limit" hidden="hidden">项目全部 · 问答</option>
       <option value="5">5 篇</option><option value="10">10 篇</option><option value="12" selected="selected">12 篇</option>
       <option value="20">20 篇</option><option value="50">50 篇</option>
       <option value="custom">自定义上限…</option>
-      <option value="0">筛选后全部</option>
+      <option value="0">筛选后全部 · 逐篇分析</option>
     </select></label>
     <label id="custom-count" hidden="hidden"><input id="custom-limit" type="number" step="1" min="1" max="2147483647" required="required" placeholder="输入上限" aria-label="自定义篇数上限"/> 篇</label>
       </div>
@@ -176,6 +179,7 @@
             <span></span>
           </button>
           <button id="object-reset" hidden="hidden">改为自动</button>
+          <button id="project-mode" hidden="hidden">全项目问答</button>
         </div>
         <div id="composer">
           <textarea id="input" rows="2" aria-label="输入问题，Enter 提问，Shift 加 Enter 换行" placeholder="输入问题或关键词…"></textarea>
@@ -343,6 +347,9 @@
     <p id="panel-status" role="status"></p>
     <footer><button id="panel-cancel">取消</button><button id="panel-ok">确认</button></footer>
   </dialog>
+  <script src="chrome://zdsfinal/content/select-menu.js"></script>
+  <script src="chrome://zdsfinal/content/edit-menu.js"></script>
+  <script src="chrome://zdsfinal/content/windows/controls.js"></script>
   <script src="chrome://zdsfinal/content/windows/paper-picker.js"></script>
   <script src="chrome://zdsfinal/content/windows/ranges.js"></script>
   <script src="chrome://zdsfinal/content/windows/projects.js"></script>

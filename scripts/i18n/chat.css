@@ -1,0 +1,22 @@
+/* Leave enough space for the English menu labels and keep all four actions visible. */
+.zds-panel .zds-tools :is(.zds-analyze, .zds-template-picker) {
+  width: max-content;
+  max-width: 100%;
+  padding-inline-end: 19px;
+}
+@container (max-width: 377px) {
+  .zds-panel .zds-tools {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-items: start;
+  }
+  .zds-panel .zds-tools .zds-control { margin-inline: 0; }
+  .zds-panel .zds-tools .zds-active-thread { grid-column: 1/-1; }
+}
+@container (max-width: 265px) {
+  .zds-panel .zds-tools { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 365px) {
+  .zds-panel .zds-controls { flex-wrap: wrap; }
+  .zds-panel .zds-controls .zds-model { max-width: 100%; flex: 1 1 100%; }
+}

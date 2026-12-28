@@ -100,6 +100,7 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
       line.append(usage);
     }
     if (line.children.length) header.append(line);
+    if (payload.visual) plugin.visual?.mount(header,payload.visual,Zotero.Items.get(itemID || ids?.[0])?.libraryID);
   }
 
   function comparisonRows(result) {
@@ -284,6 +285,11 @@ var { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs"
       + " 个章节或分段 · 预计 " + plan.requestCount + " 次请求"));
     info.append(node("div", "开始后会将可提取的正文分批发送给 " + plan.modelLabel
       + "，先提取各节证据，再综合分析。请求可能产生费用，停止后已提交的请求仍可能计费。"));
+    const visual = plugin.visualPrefs?.read();
+    if (visual?.enabled && visual.scopes.analysis && visual.mode!=="text" &&
+        plugin.visualPrefs.capability(plugin.api.profileInfo(plan.profileID))==="yes") {
+      info.append(node("div", "图像请求另计。" + (visual.preview ? "开始后先核对图页，再发送。" : "图页预览已关闭，可能直接发送 PDF 整页。")));
+    }
     preview.append(info);
     for (const [index, paper] of plan.papers.entries()) {
       const entries = plan.sections.filter(chapter => chapter.paperIndex === index);

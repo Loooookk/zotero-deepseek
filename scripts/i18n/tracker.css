@@ -1,0 +1,25 @@
+/* Keep the wider navigation labels readable alongside long project names. */
+header {flex-wrap:wrap;row-gap:0}
+#tabs {margin-left:0}
+#more {margin-left:0}
+#projectToggle {max-width:min(23vw,285px)}
+nav:not(#pagination) {gap:clamp(10px,1.6vw,24px)}
+@media(max-width:1190px) {
+  .brand {font-size:18px;padding-right:12px}
+  #projectToggle {font-size:16px}
+  #moreToggle, nav:not(#pagination) button {font-size:14px}
+  header {gap:4px 12px;padding:6px 15px}
+}
+@media(max-width:1000px) {
+  .brand {display:none}
+  #tabs {flex-wrap:wrap}
+  #decision button {font-size:13px;padding:6px 9px}
+}
+@media(max-width:780px) {
+  #tabs {order:5;flex-basis:100%}
+  #projectToggle {max-width:35vw}
+}
+@media(max-width:480px) {
+  nav:not(#pagination) {gap:3px 12px}
+  #moreToggle, nav:not(#pagination) button {font-size:13px}
+}

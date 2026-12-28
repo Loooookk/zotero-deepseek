@@ -81,26 +81,27 @@ var DeepSeekReaderPopup = (function () {
       });
       append(qaBtn);
 
-      const picker = doc.createElement("select");
-      picker.className = "zds-popup-reading";
-      picker.title = "结合论文解释术语或公式，回答后可保存批注";
-      picker.setAttribute("aria-label", "智能精读");
-      for (const [id, label] of [["", "精读"], ["term", "划词解释"], ["formula", "公式解析"]]) {
-        const option = doc.createElement("option");
-        option.value = id;
-        option.textContent = label;
-        option.disabled = !id;
-        picker.append(option);
+      // 阅读器的划词浮窗随选区销毁。直接显示两个短按钮，避免嵌套的弹出层使选区失焦。
+      for (const [mode, label, description] of [
+        ["term", "释义", "划词解释"], ["formula", "公式", "公式解析"],
+      ]) {
+        const action = doc.createElement("button");
+        action.type = "button";
+        action.className = "zds-popup-reading";
+        action.textContent = label;
+        action.title = description + " · 结合论文上下文解读，回答后可保存批注";
+        action.setAttribute("aria-label", label + " · " + description);
+        action.addEventListener("mousedown", e => {
+          e.preventDefault();
+          e.stopPropagation();
+        });
+        action.addEventListener("click", e => {
+          e.preventDefault();
+          e.stopPropagation();
+          askPaper(reader, text, mode, params?.annotation);
+        });
+        append(action);
       }
-      picker.value = "";
-      picker.addEventListener("mousedown", e => e.stopPropagation());
-      picker.addEventListener("click", e => e.stopPropagation());
-      picker.addEventListener("change", () => {
-        const mode = picker.value;
-        picker.value = "";
-        if (mode) askPaper(reader, text, mode, params?.annotation);
-      });
-      append(picker);
     } catch (e) {
       Zotero.logError(e);
     }
@@ -196,14 +197,19 @@ var DeepSeekReaderPopup = (function () {
 .zds-popup-translate-btn:hover { background: #3b56d4 !important; }
 .zds-popup-reading {
   font: 12px/1.4 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif !important;
-  color: #2557b6 !important; background-color: #edf3ff !important;
-  border: 0 !important; border-radius: 6px; padding: 3px 4px; margin-inline: 2px;
-  cursor: pointer; width: 54px;
+  color: #2557b6 !important; background: #edf3ff !important;
+  border: 0 !important; border-radius: 6px !important;
+  padding: 3px !important; margin-inline: 1px !important;
+  cursor: pointer; white-space: nowrap; width: auto !important; min-width: 0 !important;
 }
+.zds-popup-reading:hover { background: #dbe7ff !important; }
 .zds-popup-qa-btn { background: #16a34a !important; }
 .zds-popup-qa-btn:hover { background: #128a3e !important; }
 .zds-translate-panel {
   position: absolute;
+  box-sizing: border-box;
+  overflow: auto;
+  overflow-wrap: anywhere;
   z-index: 999999;
   width: 440px;
   max-width: calc(100vw - 24px);
@@ -216,6 +222,7 @@ var DeepSeekReaderPopup = (function () {
 }
 .zds-translate-panel .zds-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 7px 12px;
@@ -340,6 +347,7 @@ var DeepSeekReaderPopup = (function () {
     top = Math.max(8, Math.min(top, win.innerHeight - 240));
     panel.style.left = left + "px";
     panel.style.top = top + "px";
+    panel.style.maxHeight = "calc(100vh - " + (Math.ceil(top) + 8) + "px)";
   }
 
   function setLoading(panel) {

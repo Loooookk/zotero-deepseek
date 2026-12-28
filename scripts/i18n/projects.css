@@ -1,0 +1,18 @@
+/* Keep longer English project names readable alongside the small action buttons. */
+#projects .pj-title span {
+  white-space: normal;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+#projects .pj-title { gap: 5px; }
+#projects .pj-actions { flex-wrap: wrap; }
+#projects .pj-actions button { min-width: max-content; }
+#projects .pj-title[aria-current="true"] {
+  display: grid;
+  grid-template-columns: auto auto minmax(0,1fr);
+  row-gap: 2px;
+}
+#projects .pj-title .pj-current { grid-column: 3; margin-inline-start: 0; }

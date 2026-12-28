@@ -395,3 +395,27 @@ test("阿拉伯数字、中文序号和引文都可追问高位来源", () => {
   assert.throws(() => lib.retrieval("文献 999", history), /编号/);
   assert.equal(lib.retrieval("文献 2024 年发表的有哪些？", history).focus.length, 0);
 });
+
+test("项目问答跨 98 篇保留未匹配者，预览取消零发送，确认后一次问答，手动范围仍受限", async () => {
+  const { lib, paper, sent } = setup();
+  const items = Array.from({ length:98 }, (_,i)=>paper(201+i,i===0?"GIS specific":"Other subject "+i));
+  const config = { ...lib.context({ items },"selection"), projectID:"demo" };
+  const base = { config, scope:"selection", question:"GIS",limit:0 };
+  await assert.rejects(lib.ask({...base,confirmProject:({hits})=>{assert.equal(hits.length,98);return false}}),/取消/);
+  assert.equal(sent.length,0);
+  const reply=await lib.ask({...base,confirmProject:({hits,chars})=>{
+    assert.equal(hits.length,98);assert.ok(chars>100);assert.equal(sent.length,0);return true;
+  }});
+  assert.equal(reply.result.hits.length,98);
+  assert.equal(sent.length,1);
+  assert.equal(new Set(sent[0].user.match(/\[D\d+\]/g)).size,98);
+  assert.match(sent[0].user,/Other subject 97/);
+  const subset={...reply.result,hits:reply.result.hits.slice(0,3),manual:true};
+  await lib.ask({...base,selected:subset,confirmProject:({hits})=>hits.length===3});
+  assert.equal(sent.length,2);
+  assert.doesNotMatch(sent[1].user,/\[D4\]/);
+  await assert.rejects(lib.ask({...base,selected:{...subset,manual:false},confirmProject:()=>true}),/来源范围/);
+  await assert.rejects(lib.ask({...base,scope:"library",confirmProject:()=>true}),/逐篇研究/);
+  assert.equal(sent.length,2);
+  assert.throws(()=>lib.projectEvidence(Array(500).fill(reply.result.hits[0])),/逐篇分析/);
+});

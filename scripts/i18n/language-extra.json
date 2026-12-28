@@ -1,0 +1,83 @@
+{
+  "content/prompts.js": {
+    "默认以简体中文输出；answerLang 为 \"en\" 时改为英文。": "The English edition defaults to English. A saved zh profile requests Simplified Chinese.",
+    "return lang === \"en\" ? \"Please answer in English.\" : \"Please answer in English.\";": "return lang === \"zh\" ? \"Please answer in Simplified Chinese. Keep JSON keys, source IDs and verbatim quotations unchanged.\" : \"Please answer in English.\";",
+    "if (lang === \"en\") {": "if (lang !== \"zh\") {",
+    "materials into a clean, structured Markdown note.": "materials into a clean, structured Markdown note in English.",
+    "Organize the supplied reading materials into a structured Markdown note in English.": "Organize the supplied reading materials into a structured Markdown note in Simplified Chinese.",
+    "Organize the supplied materials into an English Markdown note using the following sections.": "Organize the materials into a Markdown note. Write headings, body text and any missing-information labels in the requested answer language. Use the following sections.",
+    "skilled at comparing groups of papers. ": "skilled at comparing groups of papers. Write in English. ",
+    "comparing several papers. Write in English.": "comparing several papers. Write descriptions in Simplified Chinese. Keep JSON keys, paper titles and source IDs unchanged.",
+    "research-paper reading assistant. Answer questions strictly ": "research-paper reading assistant. Answer in English, strictly ",
+    "Answer in English using only the supplied paper.": "Answer in Simplified Chinese using only the supplied paper. Preserve source IDs and verbatim quotations.",
+    "translateSystem() {": "translateSystem(lang) {",
+    "\"Translate the user's text into academic English. \"": "(lang === \"zh\" ? \"Translate the user's text into academic Simplified Chinese. \" : \"Translate the user's text into academic English. \")",
+    "Use natural English. Return only the translation": "Use natural phrasing. Return only the translation",
+    "translateUser(text) {": "translateUser(text, lang) {",
+    "return \"Translate the following text into English.\\n\\n\" + text;": "return (lang === \"zh\" ? \"Translate the following text into Simplified Chinese.\\n\\n\" : \"Translate the following text into English.\\n\\n\") + text;"
+  },
+  "content/core.js": {
+    "this.prompts.translateSystem()": "this.prompts.translateSystem(lang)",
+    "this.prompts.translateUser(text)": "this.prompts.translateUser(text, lang)"
+  },
+  "content/reader-popup.js": {
+    "DeepSeekPrompts.translateSystem()": "DeepSeekPrompts.translateSystem(task.lang)",
+    "DeepSeekPrompts.translateUser(text)": "DeepSeekPrompts.translateUser(text, task.lang)",
+    "Translate the selection into English with the current model": "Translate the selection into the current model’s answer language"
+  },
+  "content/reading.js": {
+    "First paraphrase it in English.": "First paraphrase it in the requested answer language."
+  },
+  "content/sources.js": {
+    "const en = lang === \"en\";": "const en = lang !== \"zh\";"
+  },
+  "content/library.js": {
+    "task.lang === \"en\" ? \"Answer in English.\" : \"Answer in English.\"": "task.lang === \"zh\" ? \"Answer in Simplified Chinese. Preserve source IDs and verbatim quotations.\" : \"Answer in English.\""
+  },
+  "content/vision.js": {
+    "lang === \"en\" ? \"Answer in English.\" : \"Answer in English.\"": "lang === \"zh\" ? \"Answer in Simplified Chinese. Preserve source IDs and original figure labels.\" : \"Answer in English.\""
+  },
+  "content/visual.js": {
+    "task.lang===\"en\"?\" Answer in English.\":\" Answer in English.\"": "task.lang===\"zh\"?\" Answer in Simplified Chinese. Preserve source IDs and original figure labels.\":\" Answer in English.\""
+  },
+  "content/research.js": {
+    "plan.task.lang === \"en\" ? \"Write values in English. Keep verdicts in Chinese.\" : \"Write values in English and keep quoted text in its original language.\"": "(plan.task.lang === \"zh\" ? \"Write the extracted values in Simplified Chinese.\" : \"Write the extracted values in English.\") + \" Preserve JSON keys, exact verdict codes, source IDs and verbatim quotations.\"",
+    "plan.task.lang === \"en\" ? \"Write the assessment in English.\" : \"Answer in English.\"": "plan.task.lang === \"zh\" ? \"Write the assessment in Simplified Chinese. Preserve JSON keys and source IDs.\" : \"Write the assessment in English.\""
+  },
+  "content/windows/prefs.js": {
+    "for (const field of fields) $(field).value = selected[field] ?? \"\";": "for (const field of fields) $(field).value = field === \"answerLang\" ? (selected.answerLang === \"zh\" ? \"zh\" : \"en\") : (selected[field] ?? \"\");"
+  },
+  "content/discovery.js": {
+    "const screenSystem = [": "const screenSystem = lang => [",
+    "Brief reason in English": "Brief reason",
+    "\"Keep each original numeric id exactly once.": "lang === \"zh\" ? \"Write reason in Simplified Chinese.\" : \"Write reason in English.\",\n    \"Keep each original numeric id exactly once.",
+    "system: screenSystem, user,": "system: screenSystem(task.lang), user,",
+    "preview({ query, rows }) {": "preview({ query, rows, lang }) {",
+    "size(screenSystem)": "size(screenSystem(lang))"
+  },
+  "content/explore.js": {
+    "system: 'Suggest English tags for materials,": "system: (task.lang === \"zh\" ? \"Suggest Simplified Chinese tags\" : \"Suggest English tags\") + ' for materials,",
+    "system: 'Organize the supplied evidence into English reading notes.": "system: (task.lang === \"zh\" ? \"Write reading notes in Simplified Chinese.\" : \"Write reading notes in English.\") + ' Use only the supplied evidence."
+  },
+  "content/publication-compare.js": {
+    "const comparePrompt = [": "const comparePrompt = lang => [",
+    "Briefly describe the change from preprint to published version in English": "Briefly describe the change from preprint to published version",
+    "\"Include up to 6 items.": "lang === \"zh\" ? \"Write change in Simplified Chinese.\" : \"Write change in English.\",\n    \"Include up to 6 items.",
+    "system: comparePrompt, user:": "system: comparePrompt(task.lang), user:"
+  },
+  "content/tracker.js": {
+    "DSTrackerAI.preview(cfg,p,false)": "DSTrackerAI.preview(cfg,p,false,task.lang)",
+    "DSTrackerAI.preview(cfg,data,privateMode)": "DSTrackerAI.preview(cfg,data,privateMode,task.lang)"
+  },
+  "content/tracker-ai.js": {
+    "static preview(profile, paper, privateMode = false) {": "static preview(profile, paper, privateMode = false, lang = \"en\") {",
+    "\"In English, explain the specific connection in reason": "\"Explain the specific connection in reason",
+    "return { system: instructions, user:": "return { system: instructions + (lang === \"zh\" ? \"\\nWrite reason and impact in Simplified Chinese.\" : \"\\nWrite reason and impact in English.\"), user:"
+  },
+  "content/windows/discovery.js": {
+    "api.preview({ query: topic(), rows: batch })": "api.preview({ query: topic(), rows: batch, lang: task.lang })"
+  },
+  "content/plan-runtime.js": {
+    "<html lang=zh>": "<html lang=en>"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "addons": {
+    "zotero-deepseek@example.com": {
+      "updates": [
+        {
+          "version": "2.11.0",
+          "update_link": "https://github.com/Loooookk/zotero-deepseek/releases/download/v2.11.0/zotero-deepseek-2.11.0-en.xpi",
+          "applications": {
+            "zotero": {
+              "strict_min_version": "9.0",
+              "strict_max_version": "11.*"
+            }
+          },
+          "update_hash": "sha256:6d6921fd9dc6d558ae99787530fbb64545f4e4a412f8290494b6ff3eabad3a2e"
+        }
+      ]
+    }
+  }
+}

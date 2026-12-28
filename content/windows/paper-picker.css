@@ -21,7 +21,7 @@
   gap: 8px;
 }
 #pp-filters { margin: 14px 0 6px; }
-#pp-name, #pp-folder, #pp-search {
+#pp-name, :is(#pp-folder,#pp-folder-trigger), #pp-search {
   font: inherit;
   color: var(--ink);
   border: 1px solid var(--edge);
@@ -30,7 +30,7 @@
   min-width: 0;
   height: 36px;
 }
-#pp-folder { width: 34%; background-color: var(--bar); padding-right: 28px; }
+:is(#pp-folder,#pp-folder-trigger) { width: 34%; background-color: var(--bar); padding-right: 28px; }
 #pp-search { flex: 1; background: var(--page); }
 #pp-tools, #paper-picker footer { flex-wrap: wrap; gap: 5px; }
 #pp-tools label { cursor: pointer; gap: 6px; }
@@ -61,9 +61,9 @@
 #pp-ok { background: var(--accent); color: white; padding-inline: 16px; }
 @media (max-width: 540px) {
   #paper-picker header, #paper-picker footer { padding-inline: 12px; }
-  #paper-picker button { font-size: 12px; padding-inline: 6px; }
+  #paper-picker button:not(.zds-select) { font-size: 12px; padding-inline: 6px; }
   #pp-filters { flex-direction: column; align-items: stretch; }
-  #pp-folder, #pp-search { width: 100%; flex: none; }
+  :is(#pp-folder,#pp-folder-trigger), #pp-search { width: 100%; flex: none; }
   #pp-status { flex-basis: 100%; }
 }
 

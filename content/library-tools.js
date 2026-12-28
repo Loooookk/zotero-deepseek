@@ -383,7 +383,9 @@ var DeepSeekLibraryTools = class DeepSeekLibraryTools {
   markdown(turns, title) {
     if (!turns?.length) throw new Error("没有可导出的对话。");
     return "# " + (title || "文献库问答") + "\n\n" + turns.map(({ question, response }, i) =>
-      "## " + (i + 1) + ". " + question + "\n\n" + this.lib.format(response)).join("\n\n---\n\n") + "\n";
+      "## " + (i + 1) + ". " + question + "\n\n" +
+      (response.generatedAt ? (response.modelLabel || "模型未记录") + " · " + this.lib.answerContext.time(response.generatedAt) + "\n\n" : "") +
+      this.lib.format(response)).join("\n\n---\n\n") + "\n";
   }
 
   async export(win, turns, title) {
@@ -429,7 +431,8 @@ var DeepSeekLibraryTools = class DeepSeekLibraryTools {
     const note = new Zotero.Item("note");
     note.libraryID = libraryID;
     note.setNote("<h1>" + esc(question) + "</h1><p>" + body + "</p>" + citations.join("") +
-      "<p><em>文献库问答 · " + esc(response.modelLabel || "") + " · 请核对原文</em></p>");
+      "<p><em>文献库问答 · " + esc(response.modelLabel || "模型未记录") +
+      (response.generatedAt ? " · " + this.lib.answerContext.time(response.generatedAt) : "") + " · 请核对原文</em></p>");
     await note.saveTx();
     return note.id;
   }

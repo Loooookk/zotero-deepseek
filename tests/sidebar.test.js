@@ -75,3 +75,69 @@ test("偏好写入失败时保留正在使用的布局", () => {
   assert.throws(() => layout.setHidden("reader", ["chat"]), /不可写/);
   assert.deepEqual([...layout.hidden("reader")], ["info"]);
 });
+
+test("阅读器问答按容器及标题高度伸缩，不跟随外层滚动或内容变化，卸载后移除监听", () => {
+  const sidebar = setup().create();
+  const details = { tabType: "reader" }, viewport = { clientHeight: 1210 }, header = {};
+  const position = { top: 300, inset: 41.25, width: 402 };
+  const pane = { parentElement: viewport, getBoundingClientRect: () => position };
+  const section = { parentElement: pane, querySelector: sel => sel === ".head" ? header : null };
+  const observed = new Set();
+  let refresh, destroyed = false;
+  const win = {
+    ResizeObserver: class {
+      constructor(callback) { refresh = callback; }
+      observe(element) { observed.add(element); }
+      disconnect() { observed.clear(); }
+    },
+    getComputedStyle: () => ({ paddingBottom: "4px", borderBottomWidth: "1px" }),
+  };
+  const writes = [];
+  const panel = {
+    isConnected: true,
+    getBoundingClientRect: () => ({ top: position.top + position.inset, width: position.width }),
+    style: {
+      getPropertyValue: () => writes.at(-1),
+      setProperty(name, val) {
+        assert.equal(name, "--zds-reader-height");
+        writes.push(val);
+      },
+    },
+  };
+  const body = {
+    ownerDocument: { defaultView: win },
+    closest: sel => ({ "item-details": details, ".zotero-view-item": viewport, "collapsible-section": section })[sel],
+    querySelector: sel => sel === ".zds-panel" ? panel : null,
+  };
+  sidebar.plugin.chatUI = { mount: () => ({ destroy() { destroyed = true; } }) };
+  const ui = sidebar.mount(body, 17);
+  assert.equal(sidebar.mount(body, 17), ui);
+  assert.deepEqual([...observed], [viewport, header]);
+  refresh();
+  assert.deepEqual(writes, ["1163px"]);
+  position.top = -350;
+  refresh();
+  assert.equal(writes.length, 1);
+  position.width = 0;
+  viewport.clientHeight = 620;
+  refresh();
+  assert.equal(writes.length, 1);
+  position.width = 350;
+  position.inset = 50;
+  refresh();
+  assert.equal(writes.at(-1), "565px");
+  viewport.clientHeight = 180;
+  refresh();
+  assert.equal(writes.at(-1), "280px");
+  sidebar.unmount(body);
+  assert.equal(observed.size, 0);
+  assert.ok(destroyed);
+});
+
+test("文库、无宿主窗口、未知容器继续使用原布局", () => {
+  const sidebar = setup().create();
+  for (const details of [null, { tabType: "library" }, { tabType: "reader" }]) {
+    const body = { closest: sel => sel === "item-details" ? details : null, querySelector: () => null };
+    assert.equal(sidebar.fitReader(body), undefined);
+  }
+});

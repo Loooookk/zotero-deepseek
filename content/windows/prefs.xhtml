@@ -3,6 +3,8 @@
 <head>
   <title>DeepSeek 助手 · 设置</title>
   <link rel="stylesheet" href="chrome://zdsfinal/content/windows/prefs.css"/>
+  <link rel="stylesheet" href="chrome://zdsfinal/content/select-menu.css"/>
+  <link rel="stylesheet" href="chrome://zdsfinal/content/edit-menu.css"/>
 </head>
 <body>
   <nav class="tabs" aria-label="设置类别">
@@ -18,6 +20,10 @@
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m6 0h8M3 17h9m6 0h3"/><circle cx="10" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>
       任务设置
     </button>
+    <button id="tab-visual" aria-controls="page-visual">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 17 5-5 3 3 4-5 6 7"/><circle cx="8" cy="9" r="1"/></svg>
+      图文分析
+    </button>
     <button id="tab-usage" aria-controls="page-usage">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v17h17M9 15v-5m5 5V5m5 10V8"/></svg>
       用量与费用
@@ -27,10 +33,11 @@
     <aside>
       <h1>我的配置</h1>
       <nav id="profiles" class="entries" aria-label="已保存和待保存的模型配置"></nav>
-      <select id="add-profile" aria-label="添加模型配置">
+      <select id="add-profile" aria-label="添加模型配置" data-action="true">
         <option value="">＋ 添加配置</option>
         <option value="deepseek">DeepSeek</option>
-        <option value="openai">OpenAI</option>
+        <option value="chatgpt">ChatGPT 订阅登录</option>
+        <option value="openai">OpenAI API</option>
         <option value="claude">Claude</option>
         <option value="gemini">Gemini</option>
         <option value="ollama">Ollama 本地模型</option>
@@ -39,19 +46,44 @@
     </aside>
     <section>
       <header>
-        <h2>连接设置</h2>
+        <h2 id="connection-title">连接设置</h2>
         <button class="quiet" id="btn-delete">删除配置</button>
       </header>
       <div class="field">
         <label for="name">配置名称</label>
         <input id="name" maxlength="80" placeholder="例如，论文精读"/>
       </div>
-      <div class="field">
+      <div class="field" id="plan-panel" hidden="hidden">
+        <div class="plan-account">
+          <div class="plan-heading">
+            <strong>ChatGPT 账号</strong>
+            <span role="status" aria-live="polite" id="plan-state"></span>
+          </div>
+          <div id="plan-email" hidden="hidden"></div>
+          <p id="plan-explanation" class="hint"></p>
+          <div class="plan-actions">
+            <button id="plan-login" lang="en">Continue with ChatGPT</button>
+            <button class="quiet" id="plan-reauth" hidden="hidden">重新授权</button>
+            <button class="quiet" id="plan-logout" hidden="hidden">退出登录</button>
+            <button id="plan-cancel" hidden="hidden">取消登录</button>
+            <a id="plan-usage" href="#">管理 ChatGPT 用量</a>
+          </div>
+        </div>
+        <div class="field">
+          <div class="between">
+            <label for="plan-model">订阅模型</label>
+            <button id="plan-refresh" class="quiet" disabled="disabled">刷新模型</button>
+          </div>
+          <select id="plan-model" aria-label="选择 ChatGPT 订阅模型"></select>
+          <p id="plan-model-hint" class="hint"></p>
+        </div>
+      </div>
+      <div id="url-field" class="field">
         <label for="baseUrl">API 地址</label>
         <input id="baseUrl" type="url" spellcheck="false" placeholder="https://api.example.com/v1"/>
         <p class="hint">使用兼容 OpenAI 的接口，地址中省略 /chat/completions。</p>
       </div>
-      <div class="field">
+      <div id="key-field" class="field">
         <div class="between">
           <label for="apiKey">API Key</label>
           <a id="link-key" href="#">获取 DeepSeek 密钥</a>
@@ -61,20 +93,20 @@
           <button id="clear-key" class="quiet" hidden="hidden">清除密钥</button>
         </div>
       </div>
-      <div class="field">
+      <div id="model-field" class="field">
         <label for="model">模型</label>
         <div class="row">
           <input id="model" type="text" spellcheck="false" placeholder="输入模型 ID 或测试连接后选择"/>
-          <select id="model-list" aria-label="选择可用模型"></select>
+          <select id="model-list" aria-label="选择可用模型" data-action="true"></select>
         </div>
         <p class="hint" id="model-hint"></p>
       </div>
       <div class="row parameters">
-        <div class="field">
+        <div id="temp-field" class="field">
           <label for="temperature">温度</label>
           <input id="temperature" type="number" step="0.1" min="0" max="2"/>
         </div>
-        <div class="field">
+        <div id="limit-field" class="field">
           <label for="maxTokens">最大输出 tokens</label>
           <input id="maxTokens" type="number" step="1" min="256" max="131072"/>
         </div>
@@ -147,6 +179,89 @@
       </div>
     </section>
   </main>
+  <main id="page-visual" aria-labelledby="tab-visual" hidden="hidden">
+    <aside>
+      <h1>本机模型</h1>
+      <div>
+        <label for="visual-profile">查看模型配置</label>
+        <select id="visual-profile" aria-label="查看模型配置"></select>
+        <p id="visual-service" class="hint"></p>
+      </div>
+      <div>
+        <label for="visual-capability">图片输入能力</label>
+        <select id="visual-capability" aria-label="图片输入能力">
+          <option value="auto">自动判断</option>
+          <option value="yes">支持图片</option>
+          <option value="no">仅支持文字</option>
+        </select>
+        <p id="visual-state" role="status"></p>
+        <p class="hint">根据接口和模型名称在本机判断。已确认支持图片的自定义模型，可手动选择「支持图片」。</p>
+      </div>
+      <p class="hint visual-local">图文偏好仅保存在本机。查看其他模型不会切换当前问答模型。</p>
+    </aside>
+    <section>
+      <header>
+        <h2>图文分析</h2>
+        <label><input type="checkbox" id="visual-enabled"/>启用图片分析</label>
+      </header>
+      <div class="visual-modes" role="radiogroup" aria-label="默认分析模式">
+        <label><input type="radio" name="visual-mode" id="visual-text" value="text"/>纯文字</label>
+        <label><input type="radio" name="visual-mode" id="visual-smart" value="smart"/>智能图文</label>
+        <label><input type="radio" name="visual-mode" id="visual-full" value="full"/>全文图文精读</label>
+      </div>
+      <p class="hint" id="visual-description"></p>
+      <div class="visual-group">
+        <h3>应用范围</h3>
+        <div class="visual-options">
+          <label><input type="checkbox" id="visual-qa"/>单篇论文问答</label>
+          <label><input type="checkbox" id="visual-analysis"/>论文总结与深度分析</label>
+          <label><input type="checkbox" id="visual-library"/>文献库问答</label>
+          <label><input type="checkbox" id="visual-research"/>项目逐篇分析</label>
+          <label><input type="checkbox" id="visual-tracker"/>研究动态手动研读</label>
+          <label><input type="checkbox" id="visual-automatic" aria-describedby="visual-auto-hint"/>研究动态后台自动研读</label>
+        </div>
+        <p class="hint" id="visual-auto-hint">后台默认不发送图片。启用后还需在「研究动态 → 追踪设置」中保存并确认项目授权。每篇最多发送 1 页，沿用原有用量上限。</p>
+      </div>
+      <div class="visual-group">
+        <h3>图片处理</h3>
+        <div class="visual-options">
+          <div>
+            <label for="visual-quality">图片清晰度</label>
+            <select id="visual-quality" aria-label="图片清晰度">
+              <option value="auto">自动</option>
+              <option value="low">省流量</option>
+              <option value="high">高清</option>
+            </select>
+          </div>
+          <div>
+            <label for="visual-limit">智能图文每篇上限</label>
+            <select id="visual-limit" aria-label="智能图文每篇上限">
+              <option value="0">自动</option>
+              <option value="1">1 页</option>
+              <option value="2">2 页</option>
+              <option value="4">4 页</option>
+              <option value="8">8 页</option>
+            </select>
+          </div>
+          <label><input type="checkbox" id="visual-captions"/>随图附上识别到的图注</label>
+          <label><input type="checkbox" id="visual-cache"/>复用图片解读缓存</label>
+        </div>
+        <div class="between visual-cache-note">
+          <p class="hint">仅在本机缓存解读文字，原图不缓存。后台研读不复用缓存。</p>
+          <button class="quiet" id="visual-clear">清空缓存</button>
+        </div>
+      </div>
+      <div class="visual-group">
+        <h3>发送与用量</h3>
+        <div class="visual-options">
+          <label><input type="checkbox" id="visual-preview"/>发送图片前预览</label>
+          <label><input type="checkbox" id="visual-estimate"/>显示预计用量</label>
+          <label class="visual-wide"><input type="checkbox" id="visual-warn"/>模型不支持图片或能力未知时，提示已改用文字</label>
+        </div>
+        <p class="hint" id="visual-privacy"></p>
+      </div>
+    </section>
+  </main>
   <main id="page-usage" aria-labelledby="tab-usage" hidden="hidden">
     <aside>
       <h1>估价设置</h1>
@@ -154,7 +269,7 @@
         <label for="usage-profile">模型配置</label>
         <select id="usage-profile"></select>
       </div>
-      <div class="usage-rates">
+      <div id="usage-rates" class="usage-rates">
         <div>
           <label for="price-currency">每百万 Token 单价</label>
           <select id="price-currency">
@@ -175,7 +290,8 @@
           <input id="price-cached" inputmode="decimal" maxlength="18" placeholder="沿用输入单价"/>
         </div>
       </div>
-      <p class="hint">填好输入和输出单价并保存后，按新单价估算后续请求。以服务商账单为准。<a id="link-prices" href="#">查看 DeepSeek 官方价格</a></p>
+      <p id="price-guide" class="hint">填好输入和输出单价并保存后，按新单价估算后续请求。以服务商账单为准。<a id="link-prices" href="#">查看 DeepSeek 官方价格</a></p>
+      <p id="plan-price-guide" class="hint" hidden="hidden">ChatGPT 订阅请求使用套餐额度或获准使用的积分。此处只记录用量，剩余额度请到 ChatGPT 设置中查看。</p>
     </aside>
     <section>
       <header>
@@ -188,6 +304,7 @@
         <button id="usage-confirm">确认清空</button>
       </div>
       <div id="usage-summary"></div>
+      <a id="usage-plan-link" href="#" hidden="hidden">管理 ChatGPT 订阅用量</a>
       <p class="hint">包括所有模型配置。未上报用量时，根据收发文本粗估 Token。中断的请求可能只统计到部分用量。</p>
       <h3>按模型与用量来源</h3>
       <div id="usage-groups"></div>
@@ -202,6 +319,17 @@
     <button id="btn-cancel">取消</button>
     <button id="btn-save" class="primary">保存并使用</button>
   </footer>
+  <dialog id="plan-welcome" aria-labelledby="plan-welcome-title">
+    <h2 id="plan-welcome-title">已授权使用 ChatGPT 订阅</h2>
+    <p>选择这个配置后，符合条件的请求会使用你的套餐额度或已允许使用的积分。你可以在 ChatGPT 设置中查看用量、调整权限。</p>
+    <div class="between">
+      <a id="welcome-usage" href="#">管理 ChatGPT 用量</a>
+      <button id="welcome-close" class="primary" autofocus="autofocus">知道了</button>
+    </div>
+  </dialog>
+  <script src="chrome://zdsfinal/content/select-menu.js"></script>
+  <script src="chrome://zdsfinal/content/edit-menu.js"></script>
+  <script src="chrome://zdsfinal/content/windows/controls.js"></script>
   <script src="chrome://zdsfinal/content/windows/prefs.js"></script>
 </body>
 </html>

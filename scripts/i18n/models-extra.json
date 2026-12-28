@@ -1,0 +1,42 @@
+{
+  "content/api.js": {
+    "readPref(\"answerLang\", \"zh\")": "readPref(\"answerLang\", \"en\")",
+    "\"） \"": "\") \""
+  },
+  "content/deep.js": {
+    "\"）\"": "\")\""
+  },
+  "content/extract.js": {
+    "\"】\\n\"": "\"]\\n\""
+  },
+  "content/discovery.js": {
+    "\"」\"": "\"”\"",
+    "\"，\"": "\", \"",
+    "\"、\"": "\", \""
+  },
+  "content/explore.js": {
+    "const entry = parsed?.[section];": "const entry = parsed?.[section] || parsed?.[({Question:\"问题\", Methods:\"方法\", Observations:\"观测\", Conclusions:\"结论\", Limitations:\"局限\"})[section]];",
+    "Return only JSON such as {\"Methods\":{\"text\":\"Summary\",\"id\":\"E1\"}}. Use the fields Question, Methods, Observations, Conclusions and Limitations.": "Return only JSON such as {\"方法\":{\"text\":\"Summary\",\"id\":\"E1\"}}. Use the exact keys 问题 (Question), 方法 (Methods), 观测 (Observations), 结论 (Conclusions) and 局限 (Limitations)."
+  },
+  "content/research.js": {
+    "this.serial = 0;": "this.serial = 0;\n    this.storedDefaults = [\"研究方法\", \"研究对象与条件\", \"主要发现\", \"作者解释\", \"证据局限\"];\n    const stored = [\"问题解答\",\"研究进展与时间线\",\"主要发现\",\"一致与分歧\",\"证据局限\",\"待解决的问题\",\"可比结果\",\"潜在矛盾\",\"条件与证据局限\"];\n    const labels = [\"Answer and evidence\",\"Research progress and timeline\",\"Main findings\",\"Agreements and disagreements\",\"Limitations of the evidence\",\"Open questions\",\"Comparable findings\",\"Potential contradictions\",\"Study conditions and evidence limitations\"];\n    this.localizedSections = entries => entries.map(entry => ({ ...entry, title: labels[stored.indexOf(entry.title)] || entry.title }));\n    this.storedSectionTitle = title => stored[labels.indexOf(title)] || title;",
+    "const data = { mode, question, fields, scope, config: range,": "const data = { mode, question, fields: mode === \"review\" ? this.storedDefaults : fields, scope, config: range,",
+    "const { mode, question, fields, scope, config, filters, hits, profileID, modelLabel, usage, state, rows, sections } = data;": "const { mode, question, fields: savedFields, scope, config, filters, hits, profileID, modelLabel, usage, state, rows, sections } = data;\n    const fields = mode === \"review\" && JSON.stringify(savedFields) === JSON.stringify(this.storedDefaults) ? this.defaults : savedFields;",
+    "return sections.map(({ title, points }) => ({ title, points:": "return sections.map(({ title, points }) => ({ title: this.storedSectionTitle(title), points:",
+    "for (const parts of data.summaries) {": "for (const storedParts of data.summaries) {\n        check(Array.isArray(storedParts));\n        const parts = this.localizedSections(storedParts);",
+    "sections: state === \"complete\" ? sections : []": "sections: state === \"complete\" ? this.localizedSections(sections) : []",
+    "/矛盾|分歧/.test(title)": "/矛盾|分歧|disagreements|contradictions/i.test(title)",
+    "return [claim, this.reference(row.hit), cell.verdict, format(cell),": "return [claim, this.reference(row.hit), [\"Direct support\", \"Indirect support\", \"Contradiction\", \"Insufficient evidence\"][this.verdicts.indexOf(cell.verdict)] || cell.verdict, format(cell),"
+  },
+  "content/visual.js": {
+    "total > 1 && \"Papers · \" + total + \" \", pages.length && total > 1 && \"Pages from \" + new Set(pages.map(p=>p.doc)).size + \" \",": "total > 1 && \"Papers with images: \" + new Set(pages.map(p=>p.doc)).size + \"/\" + total,",
+    "pages.length && \"Images · \" + pages.length + \" pages\", saved && \"Reused \" + saved + \" pages\"": "pages.length && pages.length + (pages.length === 1 ? \" page image\" : \" page images\"), saved && saved + \" reused\"",
+    "\"p. \" + p.page + \" pages\"": "\"p. \" + p.page",
+    "\"Papers · \" + docNumber": "\"Paper \" + docNumber",
+    "row.page+\" pages\"": "row.page",
+    "+r.page+\" \").join(\"、\")": "+r.page).join(\", \")"
+  },
+  "content/sources.js": {
+    "\"PDF \" + result.count + \" pages · \" + (result.ocr ? \"Local OCR · \" + result.ocr + \" pages · \" : \"\")": "\"PDF · \" + result.count + (result.count === 1 ? \" page · \" : \" pages · \") + (result.ocr ? \"Local OCR · \" + result.ocr + (result.ocr === 1 ? \" page · \" : \" pages · \") : \"\")"
+  }
+}

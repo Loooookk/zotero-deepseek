@@ -69,6 +69,7 @@ var DeepSeekChatSession = class DeepSeekChatSession {
 
   async load() {
     try {
+      await this.manager.imports?.get(this.key);
       if (await IOUtils.exists(this.path)) {
         const data = await IOUtils.readJSON(this.path);
         const valid = list => Array.isArray(list) && list.every(m => m &&
@@ -243,6 +244,9 @@ var DeepSeekChatSession = class DeepSeekChatSession {
     if (title != null) thread.title = this.name(title);
     else {
       this.threads.splice(this.threads.indexOf(thread), 1);
+      const place = this.manager.plugin.workspace;
+      place?.set("paper/" + this.key + "/" + id + "/draft", null);
+      place?.set("paper/" + this.key + "/" + id + "/top", null);
       if (id === this.active) this.active = 0;
     }
     await this.commit();
@@ -295,30 +299,59 @@ var DeepSeekChatSession = class DeepSeekChatSession {
     return this.writing;
   }
 
-  async send(question, semantic = false, selection) {
+  prepare(options, retry = false) {
+    const { api } = this.manager.plugin;
+    const original = this.messages;
+    const last = original.findLast(m => m.role === "assistant" && !m.partial);
+    const lastUser = original.findLastIndex(m => m.role === "user");
+    const previous = retry ? original[lastUser + 1] || last || {} : last;
+    const plan = DSAnswerContext.prepare(api, api.activeProfileID(), previous, { owner: options.owner, retry });
+    if (!plan || this.closed || this.request || options.owner?.closed) return null;
+    if (original !== this.messages || plan.profileID !== api.activeProfileID()) {
+      throw new Error("当前对话或模型已变更，请重新发送。");
+    }
+    if (options.accept?.() === false) return null;
+    if (plan.fresh || (retry && plan.switched)) {
+      // 跨模型重试也保留原答案。不带历史时完全隔离，后续追问不会重新附上旧消息。
+      const id = this.nextID++;
+      const messages = plan.fresh ? [] : original.slice(0, lastUser).map(m => ({ ...m }));
+      if (retry) messages.push({ ...original[lastUser] });
+      this.threads.push({ id, title: (plan.fresh ? "新对话 · " : "重新生成 · ") + DSAnswerContext.time(Date.now()), messages });
+      this.active = id;
+    }
+    return plan;
+  }
+
+  async send(question, semantic = false, selection, options = {}) {
     await this.ready;
     const text = String(question || "").trim();
     if (!text || this.request || this.closed || this.loadFailed) {
       return;
     }
+    const plan = this.prepare(options);
+    if (!plan) return;
     this.messages.push({ role: "user", content: text, ...(selection && { selection }) });
-    return this.generate(semantic);
+    return this.generate(semantic, plan, options.restoreDraft || (()=>{}));
   }
 
-  async retry(semantic = false) {
+  async retry(semantic = false, options = {}) {
     await this.ready;
     if (this.request || this.closed || this.loadFailed) {
       return;
     }
     const last = this.messages.findLastIndex(m => m.role === "user");
     if (last >= 0) {
-      this.previousReply = this.messages[last + 1];
-      this.messages.length = last + 1;
-      return this.generate(semantic);
+      const plan = this.prepare(options, true);
+      if (!plan) return;
+      if (!plan.switched) {
+        this.previousReply = this.messages[last + 1];
+        this.messages.length = last + 1;
+      }
+      return this.generate(semantic, plan);
     }
   }
 
-  async generate(semantic) {
+  async generate(semantic, plan, restoreDraft) {
     const plugin = this.manager.plugin;
     const controller = new (Zotero.getMainWindow().AbortController)();
     this.request = controller;
@@ -331,7 +364,7 @@ var DeepSeekChatSession = class DeepSeekChatSession {
       }
       return i === all.length - 1 || (all[i + 1].role === "assistant" && !all[i + 1].partial);
     });
-    const reply = { role: "assistant", content: "", partial: true };
+    const reply = { role: "assistant", content: "", partial: true, modelKey: plan.modelKey, modelLabel: plan.modelLabel };
     this.messages.push(reply);
     this.notify();
     let repaint;
@@ -340,7 +373,7 @@ var DeepSeekChatSession = class DeepSeekChatSession {
         itemID: this.itemID,
         semantic,
         history,
-        profileID: plugin.api.activeProfileID(),
+        profileID: plan.profileID,
         signal: controller.signal,
         onProgress: message => {
           if (controller.signal.aborted) return;
@@ -349,6 +382,7 @@ var DeepSeekChatSession = class DeepSeekChatSession {
         },
         onDelta: chunk => {
           if (controller.signal.aborted) return;
+          reply.generatedAt ??= Date.now();
           reply.content += chunk;
           if (!repaint) {
             repaint = setTimeout(() => {
@@ -360,8 +394,10 @@ var DeepSeekChatSession = class DeepSeekChatSession {
       });
       if (!controller.signal.aborted) {
         reply.content = result.answer;
-        reply.modelLabel = result.modelLabel;
+        reply.modelLabel = result.modelLabel || plan.modelLabel;
+        reply.generatedAt = Date.now();
         reply.sourceLabel = result.sourceLabel;
+        if (result.visual) reply.visual = result.visual;
         reply.citations = result.citations;
         reply.citationVersion = 2;
         reply.usage = result.usage;
@@ -370,6 +406,10 @@ var DeepSeekChatSession = class DeepSeekChatSession {
     } catch (e) {
       if (!controller.signal.aborted) {
         this.error = e.message || String(e);
+        if (e?.code === "VISUAL_CANCEL" && restoreDraft && this.messages.at(-1) === reply && !reply.content) {
+          this.messages.splice(-2, 2);
+          restoreDraft();
+        }
       }
     } finally {
       if (repaint) clearTimeout(repaint);
@@ -423,7 +463,8 @@ var DeepSeekChatSession = class DeepSeekChatSession {
       note.parentID = item.id;
     }
     const lines = messages.map(m => {
-      const label = m.role === "user" ? "提问" : m.partial ? "回答（未完成）" : "回答";
+      const label = m.role === "user" ? "提问" : escape((m.partial ? "回答（未完成）" : "回答") +
+        " · " + (m.modelLabel || "模型未记录") + " · " + DSAnswerContext.time(m.generatedAt));
       const text = escape(m.selection ? DeepSeekReading.display(m) : m.content).replace(/\n/g, "<br/>");
       const body = m.role === "assistant"
         ? this.manager.plugin.citations.format(text, m.citations, this.itemID, true) : text;

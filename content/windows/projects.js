@@ -11,6 +11,7 @@ var ZDSProjectsView = (function () {
     review: "M5 3h14v18H5zM9 8h6m-6 4h6m-6 4h3",
     verify: "M16 9a7 7 0 1 1-14 0a7 7 0 0 1 14 0ZM14 14l7 7M6 9l2 2 4-4",
     arrow: "M9 6l6 6-6 6", edit: "M4 16 16 4l4 4L8 20l-5 1zM13 7l4 4",
+    trash: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7",
     add: "M5 12h14M12 5v14", close: "M6 6l12 12M6 18 18 6",
   };
   function icon(name) {
@@ -32,6 +33,15 @@ var ZDSProjectsView = (function () {
   }
 
   return class ZDSProjectsView {
+    static additionMessage({ project, added, skipped, paired }) {
+      const detail = paired ? "（含 " + paired + " 个已关联正式版的预印本）" : "";
+      const count = project.selection.length;
+      if (!added) return "所选 " + skipped + " 条都已在「" + project.title + "」中" + detail +
+        "，无需重复加入。项目仍为 " + count + " 篇。";
+      return "「" + project.title + "」新增 " + added + " 篇" +
+        (skipped ? "，跳过已有 " + skipped + " 条" + detail : "") + "，共 " + count + " 篇。";
+    }
+
     constructor(plugin, root, callbacks) {
       this.plugin = plugin;
       this.store = plugin.projects;
@@ -50,9 +60,11 @@ var ZDSProjectsView = (function () {
       this.search.setAttribute("aria-label", this.search.placeholder);
       this.search.addEventListener("input", () => this.render());
       this.tree = el(root, "div", "pj-tree");
+      this.tree.addEventListener("scroll", () => this.remember());
       this.status = el(root, "p", "pj-status");
       this.status.setAttribute("role", "status");
-      this.foot = el(root, "footer", "pj-footer", "本机保存 · 按文库管理");
+      this.foot = el(root, "footer", "pj-footer");
+      this.btn(this.foot, "#pj-trash", "项目回收站", () => this.trash()).prepend(icon("trash"));
     }
 
     btn(parent, name, text, fn, symbol) {
@@ -83,6 +95,13 @@ var ZDSProjectsView = (function () {
       if (text && this.root.hidden) this.cb.notice(text, error);
     }
 
+    remember() {
+      if (!this.libraryID || !this.tree.clientHeight || this.restoring) return;
+      this.plugin.workspace?.set("project-tree/" + this.libraryID, {
+        active: this.active?.id || "", section: this.section || "", top: this.tree.scrollTop,
+      });
+    }
+
     async setLibrary(libraryID) {
       const changed = libraryID !== this.libraryID;
       if (changed) {
@@ -95,7 +114,17 @@ var ZDSProjectsView = (function () {
         this.message("");
         this.dialog?.close();
       }
-      await this.refresh(changed ? this.cb.currentProject?.() || undefined : undefined);
+      if (!changed) return this.refresh();
+      const saved = this.plugin.workspace?.get("project-tree/" + libraryID);
+      const id = this.cb.currentProject?.() || saved?.active;
+      this.restoring = true;
+      try {
+        if (saved?.active === id && Object.hasOwn(types, saved?.section)) this.section = saved.section;
+        await this.refresh(id);
+        if (libraryID === this.libraryID && saved?.active === this.active?.id && Number.isFinite(saved?.top)) {
+          this.tree.scrollTop = saved.top;
+        }
+      } finally { this.restoring = false; }
     }
 
     async refresh(id = this.active?.id) {
@@ -109,6 +138,7 @@ var ZDSProjectsView = (function () {
         this.entries = entries;
         this.active = project;
         this.render();
+        this.remember();
         if (entries.skipped) this.message("部分项目无法读取，原文件已保留。", true);
       } catch (e) {
         if (epoch === this.generation) this.message(e.message || "读取项目失败。", true);
@@ -119,7 +149,7 @@ var ZDSProjectsView = (function () {
       const before = this.tree.scrollTop;
       this.tree.replaceChildren();
       this.search.hidden = this.entries.length < 5 && !this.search.value;
-      this.foot.hidden = !this.entries.length;
+      this.foot.hidden = !this.libraryID;
       this.root.querySelector("#pj-new").hidden = !this.entries.length;
       if (!this.entries.length) {
         const empty = el(this.tree, "section", "pj-empty");
@@ -147,11 +177,13 @@ var ZDSProjectsView = (function () {
         label.setAttribute("aria-expanded", String(expanded));
         label.setAttribute("aria-current", String(current));
         label.append(icon("arrow"), icon("folder"));
-        el(label, "span", "", entry.title);
+        el(label, "span", "", entry.title + (entry.status ? " · " + entry.status : ""));
         if (current) el(label, "small", "pj-current", "当前");
         if (expanded) {
           this.btn(line, "#pj-edit", "管理项目", () => this.edit(this.active), "edit");
-          this.branch(this.active);
+          const shown = this.active;
+          this.btn(line, "#pj-remove", "删除项目「" + shown.title + "」", () => this.confirm(shown, false), "trash");
+          this.branch(shown);
         }
       }
       if (!this.tree.children.length) el(this.tree, "p", "pj-hint", "没有匹配的项目。");
@@ -168,6 +200,7 @@ var ZDSProjectsView = (function () {
         const toggle = this.btn(row, "pj-type", "", () => {
           this.section = this.section === kind ? "" : kind;
           this.render();
+          this.remember();
         });
         toggle.append(icon(kind));
         el(toggle, "span", "", label);
@@ -194,6 +227,7 @@ var ZDSProjectsView = (function () {
         meter.value = complete;
         meter.setAttribute("aria-label", "研究进度");
       }
+      this.btn(div, "#pj-track", "研究动态", () => this.plugin.tracker.open(project.libraryID, project.id)).title = "按项目追踪新论文、查看来源和漏检回测";
       this.btn(div, "#pj-discover", "AI 选文", () => this.cb.discover(project)).title = "从整个文献库查找可加入本项目的文献";
       const buttons = el(div, "div", "pj-actions");
       if (!selection.length) {
@@ -218,6 +252,11 @@ var ZDSProjectsView = (function () {
     details(parent, kind, items, project) {
       const list = el(parent, "div", "pj-details");
       if (kind === "papers") {
+        const companions = (project.allVersions || items).length - items.length;
+        if (companions > 0) {
+          el(list, "p", "pj-hint", "共 " + items.length + " 篇，另有 " + companions +
+            " 个预印本与正式版合并计数。");
+        }
         this.btn(list, "#pj-add-picked", "＋ 导入已勾选来源", () => this.addPicked(project));
         for (const { id, key } of items) {
           const paper = Zotero.Items.get(id);
@@ -273,9 +312,9 @@ var ZDSProjectsView = (function () {
     async addPicked(project) {
       const imported = this.picked(project.libraryID);
       if (!imported.length) return this.message("请先在来源栏勾选文献。", true);
-      const next = await this.store.save(project.libraryID, { ...project, selection: [...project.selection, ...imported] });
-      await this.changed(next, project);
-      this.message("已导入勾选来源，合计 " + next.selection.length + " 篇。");
+      const result = await this.store.addPapers(project.libraryID, project, imported);
+      if (result.added || result.project.updatedAt !== project.updatedAt) await this.changed(result.project, project);
+      this.message(ZDSProjectsView.additionMessage(result));
     }
 
     async addChat(project) {
@@ -350,17 +389,44 @@ var ZDSProjectsView = (function () {
       name.select();
     }
 
+    async trash() {
+      const libraryID = this.libraryID;
+      const entries = await this.store.trash(libraryID);
+      if (libraryID !== this.libraryID || this.dialog?.open) return;
+      const { content, footer, confirm } = this.modal("项目回收站", libraryID);
+      footer.firstElementChild.textContent = "关闭";
+      if (!entries.length) return el(content, "p", "pj-hint", "当前文库的项目回收站为空。");
+      el(content, "p", "pj-hint", "可恢复项目和关联记录。启用文库问答同步的新版设备在同步后也会收到更改。");
+      const list = el(content, "section", "pj-options");
+      for (const p of entries) {
+        const row = el(list, "div", "pj-row pj-trash-row");
+        const body = el(row, "div");
+        el(body, "strong", "", p.title + (p.status ? " · " + p.status : ""));
+        el(body, "small", "", "移入时间 " + new Date(p.deletedAt).toLocaleString("zh-CN", { hour12: false }));
+        const restore = this.btn(row, "pj-restore", "恢复", () => confirm(async () => {
+          const next = await this.store.restore(libraryID, p.id, p.updatedAt);
+          await this.changed(next);
+          this.message("已恢复「" + next.title + "」。请核对追踪设置。");
+        }));
+        restore.dataset.id = p.id;
+        restore.setAttribute("aria-label", "恢复项目 " + p.title);
+      }
+    }
+
     confirm(project, reset) {
-      const { content, footer, confirm } = this.modal(reset ? "移除关联文献？" : "删除项目？", project.libraryID);
+      const { content, footer, confirm } = this.modal(reset ? "移除关联文献？" : "移入项目回收站？", project.libraryID);
       el(content, "p", "", reset ? "清空「" + project.title + "」的关联文献与分析进度，保留原文献和历史记录。" :
-        "将删除「" + project.title + "」及其关联关系。文献、对话、研究结果和图表记录仍保留。");
-      this.btn(footer, "#pj-confirm-delete", reset ? "确认移除" : "确认删除", () => confirm(async () => {
+        "「" + project.title + "」（" + (project.selection?.length || 0) + " 篇）将停止自动追踪。原文、批注、问答与研读结果都会保留，可以从项目回收站恢复。");
+      if (!reset) el(content, "p", "pj-hint", "启用文库问答同步的新版设备在同步后也会将该项目移入回收站。");
+      this.btn(footer, "#pj-confirm-delete", reset ? "确认移除" : "移入回收站", () => confirm(async () => {
         if (reset) {
           const next = await this.store.save(project.libraryID, { ...project, selection: [] });
           await this.changed(next, project);
         } else {
+          this.cb.beforeRemove?.(project.id);
           await this.store.remove(project.libraryID, project.id, project.updatedAt);
           await this.changed(null, project);
+          this.message("「" + project.title + "」已移入项目回收站。");
         }
       }));
     }

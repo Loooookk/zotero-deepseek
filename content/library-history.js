@@ -77,7 +77,12 @@ var DeepSeekLibraryHistory = (function () {
       const stats = numbers(result.stats, ["done", "total", "full", "metadata", "missing", "reused", "updated",
         "vectorReused", "vectorUpdated"]);
       return { question, response: {
+        ...(response.visual && typeof DSVisualRecord!=="undefined" && DSVisualRecord.clean(response.visual) ?
+          {visual:DSVisualRecord.clean(response.visual)} : {}),
         answer, modelLabel: typeof modelLabel === "string" ? modelLabel : "", usage: usage(response.usage),
+        ...(typeof response.modelKey === "string" && /^[a-f0-9]{64}$/.test(response.modelKey) ? { modelKey: response.modelKey } : {}),
+        ...(Number.isSafeInteger(response.generatedAt) && response.generatedAt > 0 &&
+          response.generatedAt < 8640000000000000 ? { generatedAt: response.generatedAt } : {}),
         cited: Array.from(cited), citations: Array.from(citations), sourceID: hits.map(hit => hit.itemID),
         result: { stats, hits, ...(manual ? { manual } : {}), ...(checked ? { checked } : {}),
           ...(result.projectBatch ? { projectBatch: true } : {}),

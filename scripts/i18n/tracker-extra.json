@@ -1,0 +1,70 @@
+{
+  "content/backup.js": {
+    "/失败|变化|回退|恢复未/.test(this.notice)": "/失败|变化|回退|恢复未|failed|changed|rolled back|restore skipped/i.test(this.notice)"
+  },
+  "content/projects.js": {
+    "\" (restored \" + n + \"）\"": "\" (restored \" + n + \")\""
+  },
+  "content/publication-compare.js": {
+    "\"（OCR）\"": "\" (OCR)\"",
+    "page[2] + \" passages\"": "page[2]"
+  },
+  "content/publication-lookup.js": {
+    "/已停止/.test(message)": "/已停止|\\bstopped\\b/i.test(message)"
+  },
+  "content/publications.js": {
+    "/不同的正式 DOI|冲突|多个不同/.test(msg)": "/不同的正式 DOI|冲突|多个不同|different published DOI|conflict|multiple different/i.test(msg)",
+    "failed?\"，\"+failed": "failed?\" · \"+failed"
+  },
+  "content/sync-diagnostics.js": {
+    "+\"）\"": "+\")\"",
+    "\"（PDF \"": " \" (PDFs \""
+  },
+  "content/tracker-ai.js": {
+    "const instructions = [": "const categoryLabels = [\"Shared question\", \"Difference to verify\", \"Additional lead\", \"Related methods\", \"Research idea\", \"Weak connection\", \"Needs review\"];\n  const instructions = [",
+    "categories.join(\"、\") + \"。\"": "categoryLabels.join(\", \") + \".\"",
+    "const category = text(answer.category);": "const label = text(answer.category);\n    const category = categories[categoryLabels.indexOf(label)] || label;",
+    "if (overclaim.test(reason + \" \" + impact)) {": "const claim = reason + \" \" + impact;\n    const unsupported = /\\b(?:scooped|scoops|scooping)\\b|\\b(?:confirm|prove|disprove|refute|support|contradict|invalidate|validate|overturn|conflict with)s?\\s+(?:your|our|the user's|this project's|the project's)\\b|\\b(?:your|our|the user's|this project's|the project's)\\b.{0,50}\\b(?:confirmed|proven|disproved|refuted|validated|contradicted|overturned)\\b/i;\n    if (overclaim.test(claim) || unsupported.test(claim)) {"
+  },
+  "content/tracker-match.js": {
+    ".join(\"、\")": ".join(\", \")",
+    "\"「\"": "\"“\"",
+    "\"」\"": "\"”\""
+  },
+  "content/tracker.js": {
+    "terms.join(\"、\")": "terms.join(\", \")",
+    "\"Author updates\":\"全文索引\"": "\"Author updates\":\"Full-text index\"",
+    "function seedsOf(project){": "// Source labels double as durable checkpoint IDs. Translate only for display.\n  const sourceLabels = new Map(Object.entries({\"引用\": \"Citations\", \"作者追踪\": \"Author tracking\", \"全文索引\": \"Full-text index\", \"订阅\": \"Feeds\", \"本地题录文件\": \"Local metadata file\", \"自动研读\": \"Automatic AI review\", \"关键词命中\": \"Keyword match\", \"跨设备同步\": \"Cross-Device Sync\", \"发表追踪\": \"Publication Tracking\"}));\n  const displaySource = name => name.replace(/^[^·]+?(?= · |$)/, key => sourceLabels.get(key) || key);\n  function seedsOf(project){",
+    "sources(profile){return sources(profile).map(sourceName);}": "sources(profile){return sources(profile).map(sourceName);}\n    displaySource(name){return displaySource(name);}",
+    "this.progress(job,name+": "this.progress(job,displaySource(name)+",
+    "\"Targeted match · \"+matched+": "\"Targeted match · \"+displaySource(matched)+"
+  },
+  "content/windows/backup.js": {
+    "/变化|失败|回退/.test": "/变化|失败|回退|changed|failed|rolled back|restore skipped/i.test",
+    "\"？\\n\\n\"": "\"?\\n\\n\""
+  },
+  "content/windows/tracker.js": {
+    "/失败|出错|异常/.test": "/失败|出错|异常|failed|error|invalid|incomplete/i.test",
+    "\"」（\"": "\"” (\"",
+    "+(keys?\"Re-enter any": "+(keys?\" Re-enter any",
+    "\"Page \"+position+\" of \"+total+\" records\"": "position+\" of \"+total+\" records\"",
+    "\"Page \"+(i+1)+\" \"": " \"Page \"+(i+1)",
+    "list.join(\"\\n\")||\"No sources": "list.map(s=>api.displaySource(s)).join(\"\\n\")||\"No sources",
+    "el(sources,\"div\",s,\"meta\")": "el(sources,\"div\",api.displaySource(s),\"meta\")",
+    "s.name.replace(/^Crossref": "api.displaySource(s.name).replace(/^Crossref",
+    "el(row,\"div\",l.source)": "el(row,\"div\",api.displaySource(l.source))",
+    "\" · \"+p.status:": "\" · \"+p.status.replace(/^(\\d+) 篇$/, \"$1 papers\"):",
+    "const filters={": "const savedLabels = new Map(Object.entries({\"正文片段\": \"Body text\", \"标题\": \"Title\", \"摘要\": \"Abstract\", \"关键词\": \"Keywords\", \"全文索引\": \"Full-text index\", \"追踪排除\": \"Excluded from tracking\", \"核心引用\": \"Core citation\", \"研究对象\": \"Research subject\", \"问题相关\": \"Related question\", \"研究进展\": \"Research progress\", \"方法参考\": \"Related methods\", \"团队动态\": \"Author updates\", \"文献相似\": \"Similar paper\", \"语义相近\": \"Semantic match\", \"关键词命中\": \"Keyword match\", \"已归档\": \"Archived\", \"待核对\": \"Needs review\", \"问题重合\": \"Shared question\", \"待核对差异\": \"Difference to verify\", \"补充线索\": \"Additional lead\", \"研究启发\": \"Research idea\", \"关联较弱\": \"Weak connection\", \"历史记录\": \"History\", \"同步题录\": \"Synced record\", \"项目已有\": \"Already in project\", \"已关联版本\": \"Linked versions\", \"版本更新\": \"Version update\"}));\n  const displayLabel = value => savedLabels.get(value) || value;\n  const filters={",
+    "row.detail.category": "displayLabel(row.detail.category)",
+    "h.field+\" · \"+h.term": "displayLabel(h.field)+\" · \"+h.term",
+    "h.field===\"Body text\"": "displayLabel(h.field)===\"Body text\"",
+    "+ai.category);": "+displayLabel(ai.category));",
+    "JSON.stringify(value,null,2)": "JSON.stringify(data.kind===\"analysis\"&&value?.category?{...value,category:displayLabel(value.category)}:value,null,2)",
+    "[\"star\",\"Unsave\",\"Saved\"]": "[\"star\",\"Unsave\",\"Save\"]"
+  },
+  "content/windows/publications.js": {
+    "[row.reason,row.checked?": "[this.displayReason(row.reason),row.checked?",
+    "  journalName(id){": "  displayReason(reason){\n    const labels = {\"正式 DOI 一致\": \"Published DOI matches\", \"期刊题录指向同一 arXiv 编号\": \"The journal record points to the same arXiv ID\", \"题名一致，作者相符，待核实\": \"Matching title and authors. Verify manually\", \"题名一致，摘要高度相似，待核实\": \"Matching title and very similar abstracts. Verify manually\", \"作者与摘要高度吻合，题名可能已修改，待核实\": \"Authors and abstracts match closely. The title may have changed. Verify manually\", \"题名相近，多名作者吻合，待核实\": \"Similar titles and several matching authors. Verify manually\", \"已在本项目确认关联\": \"Link confirmed in this project\", \"本机正式版的 arXiv 编号冲突，请核对题录后再关联。\": \"The local published version has a conflicting arXiv ID. Check the metadata before linking.\", \"多个正式 DOI 指向该预印本，请核对期刊记录。\": \"Multiple published DOIs point to this preprint. Check the journal records.\"};\n    return Object.hasOwn(labels,reason)?labels[reason]:reason;\n  }\n  journalName(id){",
+    "+item.page+\" \",()=>": "+item.page,()=>"
+  }
+}

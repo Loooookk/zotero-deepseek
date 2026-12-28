@@ -1,0 +1,53 @@
+{
+  "content/answer-context.js": {
+    "\"（\" + destination + \"）\\n\\n\"": "\" (\" + destination + \")\\n\\n\""
+  },
+  "content/core.js": {
+    "\" KB）\"": "\" KB)\""
+  },
+  "content/plan-runtime.js": {
+    "\"（HTTP \"": "\" (HTTP \"",
+    "\"）\"": "\")\""
+  },
+  "content/chat-ui.js": {
+    "function records(mode = \"threads\", topic = \"\") {": "function branchName(value) { return value === \"同步分支\" ? \"Sync branch\" : value; }\n    function records(mode = \"threads\", topic = \"\") {",
+    "\"desk-thread\", thread.title,": "\"desk-thread\", branchName(thread.title),",
+    "+ session.thread.title": "+ branchName(session.thread.title)",
+    "+ count + \" questions\"": "+ count + (count === 1 ? \" question\" : \" questions\")"
+  },
+  "content/windows/projects.js": {
+    "entry.status ? \" · \" + entry.status :": "entry.status ? \" · \" + entry.status.replace(/^(\\d+) 篇$/, \"$1 papers\") :",
+    "p.status ? \" · \" + p.status :": "p.status ? \" · \" + p.status.replace(/^(\\d+) 篇$/, \"$1 papers\") :"
+  },
+  "content/windows/library.js": {
+    "return group.title + \" · \" + group.status;": "return group.title + \" · \" + String(group.status || \"\").replace(/^(\\d+) 篇$/, \"$1 papers\");",
+    "(passages.length - 1) + \" more passages\"": "(passages.length - 1) + (passages.length === 2 ? \" more passage\" : \" more passages\")"
+  },
+  "content/windows/backup.js": {
+    "items.length+\" backups\"": "items.length + (items.length === 1 ? \" backup\" : \" backups\")"
+  },
+  "content/windows/research.js": {
+    "passage.page + \" pages\"": "passage.page",
+    "\"”。\"": "\"”.\"",
+    "\" Token · \"": "\" tokens · \""
+  },
+  "content/windows/result.js": {
+    "\"】\\n\"": "\"]\\n\""
+  },
+  "content/windows/tracker.js": {
+    "$(\"currentCount\").textContent=n+\" records\";": "$(\"currentCount\").textContent=String(n);",
+    "$(\"totalCount\").textContent=(filter===\"force\"?\"Matches · \":\"Total · \")+(counts[filter]??n)+\" records\";": "$(\"totalCount\").textContent=n===(counts[filter]??n) ? \"\" : \"of \"+counts[filter]+\" total\";",
+    "position+\" of \"+total+\" records\"": "position+\" of \"+total"
+  },
+  "content/windows/visual-preview.js": {
+    "\"Selected \"+n+\" / \"+rows.length+\" pages · Scope \"+plan.total+\" papers\"": "\"Pages selected · \"+n+\" / \"+rows.length+\" · Papers · \"+plan.total",
+    "\"Up to \"+requests+\" additional image requests · \"+n+\" pages (long edge \"": "\"Additional image requests · up to \"+requests+\" · Pages · \"+n+\" (long edge \""
+  },
+  "content/usage.js": {
+    "fmt(sum.total) + \" Token\"": "fmt(sum.total) + (sum.total === 1 ? \" token\" : \" tokens\")"
+  },
+  "content/library.js": {
+    "passages.length + \" passages\"": "passages.length + (passages.length === 1 ? \" passage\" : \" passages\")",
+    "\"Below are excerpts from \"": "\" Below are excerpts from \""
+  }
+}
